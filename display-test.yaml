@@ -3,6 +3,10 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720) - testbord
+# v0.4.4 — 2026-12-02 — volume_max 75%: de ES8311 zet volume 1:1 om naar
+#   -95..+32 dB; 75% = 0 dB (zoals de fabrieksfirmware). 100% in HA is nu
+#   0 dB = luid en schoon (in v0.4.3 was 100% = +32 dB, onverstaanbaar).
+#   Startvolume 100%.
 # v0.4.3 — 2026-12-02 — speaker harder: volume_max 100% (was 90%),
 #   aankondigingsvolume 100% (was 50%), startvolume 75% (was 40%).
 #   Intercomberichten op dit display spelen vanuit de scripts op 100%.
@@ -374,8 +378,8 @@ media_player:
     id: display_speler
     name: Speaker
     icon: mdi:speaker
-    volume_initial: 75%
-    volume_max: 100%
+    volume_initial: 100%
+    volume_max: 75%   # 75% van de ES8311 = 0 dB; hoger = overstuurd (tot +32 dB)
     announcement_volume: 100%
     media_pipeline:
       speaker: media_resampler
