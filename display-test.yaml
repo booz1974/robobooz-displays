@@ -3,6 +3,9 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720) - testbord
+# v0.4.3 — 2026-12-02 — speaker harder: volume_max 100% (was 90%),
+#   aankondigingsvolume 100% (was 50%), startvolume 75% (was 40%).
+#   Intercomberichten op dit display spelen vanuit de scripts op 100%.
 # v0.4.2 — 2026-12-02 — intercom HIER = eigen speaker: PUSH TO TALK stuurt
 #   naar: test (script kiest de MA-speler media_player.display_test);
 #   de telefoonknop belt als afzender 'test' (was woonkamer).
@@ -371,9 +374,9 @@ media_player:
     id: display_speler
     name: Speaker
     icon: mdi:speaker
-    volume_initial: 40%
-    volume_max: 90%
-    announcement_volume: 50%
+    volume_initial: 75%
+    volume_max: 100%
+    announcement_volume: 100%
     media_pipeline:
       speaker: media_resampler
       format: FLAC
