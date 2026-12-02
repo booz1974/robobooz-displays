@@ -3,6 +3,9 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720) - testbord
+# v0.4.2 — 2026-12-02 — intercom HIER = eigen speaker: PUSH TO TALK stuurt
+#   naar: test (script kiest de MA-speler media_player.display_test);
+#   de telefoonknop belt als afzender 'test' (was woonkamer).
 # v0.4.1 — 2026-12-02 — bouwfout opgelost: mixer-ID 'mixer_speaker' heette
 #   hetzelfde als een ESPHome-onderdeel ('ambiguous'); nu 'spk_mixer'.
 # v0.4.0 — 2026-12-02 — ingebouwde speaker werkt als speler:
@@ -75,8 +78,8 @@
 #   PUSH TO TALK (script.intercom_zend) naar de speler die speelt, anders de
 #   eerste die klaar staat. ElevenLabs-audiotags staan niet in het log, lange
 #   logregels lopen door. Gaan alle drie uit, dan terug naar thuis.
-#   Het display heeft zelf een speaker: ontvanger 'test' in beide scripts
-#   (vanuit HA; de knoppen hier sturen nog naar HIER / STUDIO / JIP).
+#   Het display heeft zelf een speaker: HIER = deze speaker (naar: test,
+#   v0.4.2); STUDIO / JIP zoals op de woonkamer.
 #   Ontvanger HIER / STUDIO / JIP:
 #   PUSH TO TALK stuurt het kanaal daarheen, het telefoonvak een oproep
 #   van Jeroen (script.intercom_bel).
@@ -1617,13 +1620,13 @@ globals:
   - id: ic_bel_t0
     type: uint32_t
     initial_value: '0'
-  # ontvanger van de intercom: 0 = hier, 1/2 = andere kamer
+  # ontvanger van de intercom: 0 = hier (eigen speaker, naar: test), 1/2 = andere kamer
   - id: ic_naar
     type: int
     initial_value: '0'
   - id: ic_naar_key
     type: std::string
-    initial_value: '"hier"'
+    initial_value: '"test"'
   - id: ic_naar_lbl
     type: std::string
     initial_value: '""'
@@ -11615,7 +11618,7 @@ lvgl:
                           - homeassistant.action:
                               action: script.intercom_bel
                               data:
-                                van: woonkamer
+                                van: test
                                 naar: !lambda 'return id(ic_naar_key);'
                           - delay: 6s
                           - lambda: |-
@@ -11643,7 +11646,7 @@ lvgl:
                   shadow_width: 0
                   on_click:
                     - lambda: |-
-                        static const char *k[3] = {"hier", "studio", "jip"};
+                        static const char *k[3] = {"test", "studio", "jip"};   // HIER = eigen speaker (v0.4.2)
                         static const char *n[3] = {"", "STUDIO", "JIP"};
                         id(ic_naar) = 0; id(ic_naar_key) = k[0]; id(ic_naar_lbl) = n[0];
                         lv_obj_t *b[3] = {id(ic_to0), id(ic_to1), id(ic_to2)};
@@ -11692,7 +11695,7 @@ lvgl:
                   shadow_width: 0
                   on_click:
                     - lambda: |-
-                        static const char *k[3] = {"hier", "studio", "jip"};
+                        static const char *k[3] = {"test", "studio", "jip"};   // HIER = eigen speaker (v0.4.2)
                         static const char *n[3] = {"", "STUDIO", "JIP"};
                         id(ic_naar) = 1; id(ic_naar_key) = k[1]; id(ic_naar_lbl) = n[1];
                         lv_obj_t *b[3] = {id(ic_to0), id(ic_to1), id(ic_to2)};
@@ -11742,7 +11745,7 @@ lvgl:
                   shadow_width: 0
                   on_click:
                     - lambda: |-
-                        static const char *k[3] = {"hier", "studio", "jip"};
+                        static const char *k[3] = {"test", "studio", "jip"};   // HIER = eigen speaker (v0.4.2)
                         static const char *n[3] = {"", "STUDIO", "JIP"};
                         id(ic_naar) = 2; id(ic_naar_key) = k[2]; id(ic_naar_lbl) = n[2];
                         lv_obj_t *b[3] = {id(ic_to0), id(ic_to1), id(ic_to2)};
