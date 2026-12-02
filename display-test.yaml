@@ -3,6 +3,8 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720) - testbord
+# v0.4.1 — 2026-12-02 — bouwfout opgelost: mixer-ID 'mixer_speaker' heette
+#   hetzelfde als een ESPHome-onderdeel ('ambiguous'); nu 'spk_mixer'.
 # v0.4.0 — 2026-12-02 — ingebouwde speaker werkt als speler:
 #   ES8311-codec (I2C 0x18 op GPIO7/8) + NS4150B-versterker (PA_CTRL GPIO53),
 #   I2S MCLK GPIO13 / BCLK GPIO12 / LRCK GPIO10 / DOUT GPIO9 (Waveshare-BSP).
@@ -334,7 +336,7 @@ speaker:
     buffer_duration: 100ms
     audio_dac: es8311_dac
   - platform: mixer
-    id: mixer_speaker
+    id: spk_mixer
     output_speaker: i2s_speaker
     num_channels: 1
     source_speakers:
