@@ -3,6 +3,10 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.7.4 — 2026-12-03 — tv-tegel op Thuis: staat de tv aan, dan het icoon van de
+#   app die speelt (Netflix, YouTube, Spotify) of het woordmerk in de kleur van
+#   de app (NLZIET, PRIME, DISNEY+, KPN, HBO MAX, VIDEOLAND), tegel in de
+#   achtergrondkleur van de app; onbekende app = tv-met-play-icoon.
 # v0.7.3 — 2026-12-03 — Muziek: tik op een speler (woonkamer totaal, eettafel,
 #   woonkamer) = die speler spelen / pauzeren (was: speler kiezen); het scherm
 #   toont automatisch wat er speelt.
@@ -730,6 +734,10 @@ substitutions:
   i_zonwering: "\U000F00AC"  # blinds
   i_batterij: "\U000F0079"
   i_ster: "\U000F04CE"       # star (favorieten)
+  i_netflix: "\U000F0746"
+  i_youtube: "\U000F05C3"
+  i_spotify: "\U000F04C7"
+  i_tvplay: "\U000F0ECF"     # television-play (tv aan, app onbekend)
   w_sunny: "\U000F0599"
   w_cloudy: "\U000F0590"
   w_partly: "\U000F0595"
@@ -981,7 +989,7 @@ font:
     id: i24
     size: 24
     bpp: 4
-    glyphs: &iconen ["${i_lamp}", "${i_lamp_uit}", "${i_tv}", "${i_power}", "${i_vuur}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_terug}", "${i_verder}", "${i_plus}", "${i_min}", "${i_palet}", "${i_noot}", "${i_blad}", "${i_dobbel}", "${i_wolk}", "${i_volume}", "${i_thermo}", "${i_flash}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_zonwering}", "${i_batterij}", "${w_sunny}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}", "${i_ster}"]
+    glyphs: &iconen ["${i_lamp}", "${i_lamp_uit}", "${i_tv}", "${i_power}", "${i_vuur}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_terug}", "${i_verder}", "${i_plus}", "${i_min}", "${i_palet}", "${i_noot}", "${i_blad}", "${i_dobbel}", "${i_wolk}", "${i_volume}", "${i_thermo}", "${i_flash}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_zonwering}", "${i_batterij}", "${w_sunny}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}", "${i_ster}", "${i_netflix}", "${i_youtube}", "${i_spotify}", "${i_tvplay}"]
   - file: "${mdi_font}"
     id: i34
     size: 34
@@ -2099,13 +2107,13 @@ script:
   - id: tv_render
     then:
       - lambda: |-
-          struct A { const char *key, *naam; uint32_t bg, fg; };
+          struct A { const char *key, *naam; uint32_t bg, fg; const char *ic; };   // ic = icoon, of nullptr = woordmerk
           static const A apps[] = {
-            {"nlziet", "NLZIET", 0x14182A, 0xF26B21}, {"netflix", "NETFLIX", 0x000000, 0xE50914},
-            {"amazon", "PRIME", 0x0F192D, 0x00A8E1}, {"avod", "PRIME", 0x0F192D, 0x00A8E1}, {"primevideo", "PRIME", 0x0F192D, 0x00A8E1},
-            {"disney", "DISNEY+", 0x08143C, 0xE6F0FF}, {"spotify", "SPOTIFY", 0x0A0A0A, 0x1ED760},
-            {"kpn", "KPN", 0x000000, 0x00C850}, {"hbo", "HBO MAX", 0x0A0A1E, 0xAA8CFF}, {"wbd", "HBO MAX", 0x0A0A1E, 0xAA8CFF},
-            {"videoland", "VIDEOLAND", 0x000000, 0xE4003A}, {"youtube", "YOUTUBE", 0x000000, 0xFF2020}};
+            {"nlziet", "NLZIET", 0x14182A, 0xF26B21, nullptr}, {"netflix", "NETFLIX", 0x000000, 0xE50914, "${i_netflix}"},
+            {"amazon", "PRIME", 0x0F192D, 0x00A8E1, nullptr}, {"avod", "PRIME", 0x0F192D, 0x00A8E1, nullptr}, {"primevideo", "PRIME", 0x0F192D, 0x00A8E1, nullptr},
+            {"disney", "DISNEY+", 0x08143C, 0xE6F0FF, nullptr}, {"spotify", "SPOTIFY", 0x0A0A0A, 0x1ED760, "${i_spotify}"},
+            {"kpn", "KPN", 0x000000, 0x00C850, nullptr}, {"hbo", "HBO MAX", 0x0A0A1E, 0xAA8CFF, nullptr}, {"wbd", "HBO MAX", 0x0A0A1E, 0xAA8CFF, nullptr},
+            {"videoland", "VIDEOLAND", 0x000000, 0xE4003A, nullptr}, {"youtube", "YOUTUBE", 0x000000, 0xFF2020, "${i_youtube}"}};
           const std::string &ts = id(tv_st).state;
           bool on = !(ts.empty() || ts == "off" || ts == "standby" || ts == "unavailable" || ts == "unknown");
           const A *hit = nullptr;
@@ -2114,11 +2122,22 @@ script:
             for (auto &ch : a) ch = tolower((unsigned char) ch);
             for (auto &x : apps) if (a.find(x.key) != std::string::npos) { hit = &x; break; }
           }
-          lv_obj_set_style_bg_color(id(th_tv), lv_color_hex(on ? 0xEDEDED : 0x141416), 0);
-          lv_obj_set_style_text_color(id(th_tv_ic), lv_color_hex(on ? 0x050506 : 0xEDEDED), 0);
-          lv_obj_set_style_text_color(id(th_tv_naam), lv_color_hex(on ? 0x050506 : 0xEDEDED), 0);
-          lv_obj_set_style_text_color(id(th_tv_lbl), lv_color_hex(on ? 0x3A3A3E : 0xB5B5B5), 0);
+          // tegel op Thuis: uit = tv-icoon; aan = icoon of woordmerk van de app in zijn eigen kleuren
+          lv_obj_set_style_bg_color(id(th_tv), lv_color_hex(on ? (hit ? hit->bg : 0x10141C) : 0x141416), 0);
+          lv_obj_set_style_text_color(id(th_tv_naam), lv_color_hex(0xEDEDED), 0);
+          lv_obj_set_style_text_color(id(th_tv_lbl), lv_color_hex(on ? 0xD0D0D0 : 0xB5B5B5), 0);
           lv_label_set_text(id(th_tv_lbl), on ? (hit ? hit->naam : "aan") : "uit");
+          if (on && hit && hit->ic == nullptr) {
+            lv_label_set_text(id(th_tv_logo), hit->naam);
+            lv_obj_set_style_text_color(id(th_tv_logo), lv_color_hex(hit->fg), 0);
+            lv_obj_remove_flag(id(th_tv_logo), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(th_tv_ic), LV_OBJ_FLAG_HIDDEN);
+          } else {
+            lv_label_set_text(id(th_tv_ic), on ? (hit ? hit->ic : "${i_tvplay}") : "${i_tv}");
+            lv_obj_set_style_text_color(id(th_tv_ic), lv_color_hex(on && hit ? hit->fg : 0xEDEDED), 0);
+            lv_obj_remove_flag(id(th_tv_ic), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(th_tv_logo), LV_OBJ_FLAG_HIDDEN);
+          }
 
           lv_obj_set_style_bg_color(id(tv_scherm), lv_color_hex(on ? (hit ? hit->bg : 0x10141C) : 0x0B0B0C), 0);
           if (on) {
@@ -3130,6 +3149,8 @@ lvgl:
                   ESP_LOGI("nav", "naar page_tv");
             widgets:
               - label: {id: th_tv_ic, x: 16, y: 14, text: "${i_tv}", text_font: i34, text_color: 0xEDEDED}
+              # woordmerk van de app als er geen icoon voor is (NLZIET, PRIME, DISNEY+, ...)
+              - label: {id: th_tv_logo, x: 16, y: 22, width: 120, long_mode: CLIP, text: "", text_font: f_s18m, text_color: 0xEDEDED, hidden: true}
               - label: {id: th_tv_naam, x: 16, y: 80, text: "tv", text_font: f_s18m, text_color: 0xEDEDED}
               - label: {id: th_tv_lbl, x: 16, y: 106, width: 120, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
         - button:
