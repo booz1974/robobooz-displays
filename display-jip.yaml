@@ -9,7 +9,7 @@
 #           Home Assistant | Thema
 #           (+ verborgen: NIET STOREN, Wachtrij, Deurbel, Goedemorgen, Intercom,
 #            Wekker en het afgaan-scherm van de wekker)
-# Laatste wijziging (25-11-2026): WEKKER, zoals op display-slaapkamer maar in RACE-stijl.
+# Eerder (25-11-2026): WEKKER, zoals op display-slaapkamer maar in RACE-stijl.
 #   Thuis heeft nu 6 knoppen (Wekker erbij, met de wekkertijd als hij aan staat).
 #   Na review tester/ontwikkelaar: HA-verbinding elke 3 s via is_connected(true)
 #   (de logviewer telt niet mee), afgaan-scherm alleen met HA (anders terug naar
@@ -17,6 +17,9 @@
 #   sluimeren, knoppen roepen script.wekker_jip_afgaan / _sluimer / _stop aan.
 # Navigatie: rechtsboven THUIS (accentkleur) en MENU op elke pagina;
 #   vegen naar links/rechts kan ook.
+# Laatste wijziging (03-12-2026): THUIS en MENU op het grote Nu-speelt-scherm
+#   springen direct goed; het grote scherm wordt pas verborgen als Thuis/Menu
+#   helemaal geladen is (was: vaste 300 ms, waardoor de wachtrij even flitste).
 # Thuis: tik op het klokvak = alle lampen van Jip aan/uit; tijd, datum,
 #   3 nieuwsregels en een finishvlag; weer, kamertegel (temperatuur kamer;
 #   vonkjes = kachel aan, vlokjes = uit; tik = Kachel), energie met
@@ -5780,6 +5783,8 @@ lvgl:
       styles: pl_page
       scrollable: false
       on_load:
+        # mpnav_fix2: pas nu (overgang klaar) het grote Nu-speelt-scherm verbergen
+        - lvgl.widget.hide: mp_full
         - script.execute: r_home_render
       widgets:
         - obj:
@@ -7285,6 +7290,8 @@ lvgl:
       styles: pl_page
       scrollable: false
       on_load:
+        # mpnav_fix2: pas nu (overgang klaar) het grote Nu-speelt-scherm verbergen
+        - lvgl.widget.hide: mp_full
         - script.execute: r_menu_render
       widgets:
         - label:
@@ -14884,13 +14891,11 @@ lvgl:
                         text_font: r_mono
                         text_color: 0x46201A
                   on_click:
-                    # mpnav_fix: eerst wisselen, daarna verbergen (anders flitst de wachtrij)
+                    # mpnav_fix2: alleen wisselen; page_rhome verbergt mp_full zodra hij geladen is
                     - lvgl.page.show:
                         id: page_rhome
                         animation: FADE_IN
                         time: 200ms
-                    - delay: 300ms
-                    - lvgl.widget.hide: mp_full
               - button:
                   x: 244
                   y: 408
@@ -14908,13 +14913,11 @@ lvgl:
                         text_font: r_mono
                         text_color: 0x2B2F36
                   on_click:
-                    # mpnav_fix: eerst wisselen, daarna verbergen (anders flitst de wachtrij)
+                    # mpnav_fix2: alleen wisselen; page_rmenu verbergt mp_full zodra hij geladen is
                     - lvgl.page.show:
                         id: page_rmenu
                         animation: FADE_IN
                         time: 200ms
-                    - delay: 300ms
-                    - lvgl.widget.hide: mp_full
               # titel / artiest + vorige / afspelen-pauze / volgende
               - obj:
                   x: 14

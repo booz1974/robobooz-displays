@@ -3,6 +3,9 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720) - testbord
+# v0.4.5 — 2026-12-03 — THUIS/MENU op het grote Nu-speelt-scherm: geen
+#   flits van de wachtrij meer. Het grote scherm wordt verborgen in on_load
+#   van Thuis/Menu (als de overgang klaar is) i.p.v. na een vaste 300 ms.
 # v0.4.4 — 2026-12-02 — volume_max 75%: de ES8311 zet volume 1:1 om naar
 #   -95..+32 dB; 75% = 0 dB (zoals de fabrieksfirmware). 100% in HA is nu
 #   0 dB = luid en schoon (in v0.4.3 was 100% = +32 dB, onverstaanbaar).
@@ -6294,6 +6297,8 @@ lvgl:
       styles: pl_page
       scrollable: false
       on_load:
+        # mpnav_fix2: pas nu (overgang klaar) het grote Nu-speelt-scherm verbergen
+        - lvgl.widget.hide: mp_full
         - script.execute: r_home_render
       widgets:
         - obj:
@@ -7299,6 +7304,8 @@ lvgl:
       styles: pl_page
       scrollable: false
       on_load:
+        # mpnav_fix2: pas nu (overgang klaar) het grote Nu-speelt-scherm verbergen
+        - lvgl.widget.hide: mp_full
         - script.execute: r_menu_render
       widgets:
         - label:
@@ -15206,13 +15213,11 @@ lvgl:
                         text_font: r_mono
                         text_color: 0x46201A
                   on_click:
-                    # mpnav_fix: eerst wisselen, daarna verbergen (anders flitst de wachtrij)
+                    # mpnav_fix2: alleen wisselen; page_rhome verbergt mp_full zodra hij geladen is
                     - lvgl.page.show:
                         id: page_rhome
                         animation: FADE_IN
                         time: 200ms
-                    - delay: 300ms
-                    - lvgl.widget.hide: mp_full
               - button:
                   x: 366
                   y: 612
@@ -15230,13 +15235,11 @@ lvgl:
                         text_font: r_mono
                         text_color: 0x2B2F36
                   on_click:
-                    # mpnav_fix: eerst wisselen, daarna verbergen (anders flitst de wachtrij)
+                    # mpnav_fix2: alleen wisselen; page_rmenu verbergt mp_full zodra hij geladen is
                     - lvgl.page.show:
                         id: page_rmenu
                         animation: FADE_IN
                         time: 200ms
-                    - delay: 300ms
-                    - lvgl.widget.hide: mp_full
               # titel / artiest + vorige / afspelen-pauze / volgende
               - obj:
                   x: 21
