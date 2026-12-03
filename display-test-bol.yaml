@@ -3,6 +3,10 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.4.1 — 2026-12-03 — duur van uiteenspatten en terug instelbaar in HA
+#   ('Bol overgang', standaard 2,0 s; was vast 1 s = te snel). Gemeten met
+#   v0.4.0: opvangen ~110 ms, overgang 21-23 fps (heel scherm per beeld).
+#   Fps-sensor telt alleen seconden waarin de bol in rust was.
 # v0.4.0 — 2026-12-03 — aanraken: de bol spat uiteen en Thuis schuift erin
 #   (mockups "Aanraken" en "Thuis-dashboard").
 #   RUST   bol draait (directe route uit v0.3.0, 62 fps gemeten).
@@ -44,7 +48,7 @@
 #   Thuis: tik op de klok = terug naar de bol.
 #   In HA (ESPHome -> display-test): 'Bol aantal deeltjes' (200-1500),
 #   'Bol draaisnelheid' (graden per seconde), 'Bol terug na' (seconden),
-#   'Bol meetwaarden tonen', sensoren 'Bol fps', 'Bol tekentijd',
+#   'Bol overgang' (duur uiteenspatten/terug in s), 'Bol meetwaarden tonen', sensoren 'Bol fps', 'Bol tekentijd',
 #   'Bol schermtijd' (fps en tijden van de bol in rust).
 #
 # Hardware: overgenomen uit display-test.yaml v0.4.4 (JD9365DA-paneel
@@ -597,6 +601,18 @@ number:
     restore_value: true
     entity_category: config
   - platform: template
+    id: n_overgang
+    name: "Bol overgang"
+    icon: mdi:motion-play-outline
+    unit_of_measurement: "s"
+    min_value: 0.5
+    max_value: 5
+    step: 0.1
+    initial_value: 2.0
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
     id: n_terug
     name: "Bol terug na"
     icon: mdi:timer-sand
@@ -764,7 +780,10 @@ interval:
 
           // ---------------- overgang: opgevangen pagina + puntjes, heel scherm
           if (fase == 1 || fase == 3) {
-            const float t = (micros() - start_us) / 1e6f;
+            const float echt = (micros() - start_us) / 1e6f;   // seconden
+            float duur = id(n_overgang).state;
+            if (!(duur >= 0.3f)) duur = 2.0f;
+            const float t = echt / duur;      // 0..1 over de hele overgang
             uint8_t *F = id(bol_beeld);
             const uint8_t *S = id(bol_opvang);
 
@@ -826,7 +845,7 @@ interval:
 
             if (t >= 1.0f) {
               ESP_LOGI("bol", "%s: %u beelden in %.0f ms (%.0f fps)", fase == 1 ? "uiteenspatten" : "terug",
-                       (unsigned) ov_beelden, t * 1000.0f, ov_beelden / t);
+                       (unsigned) ov_beelden, echt * 1000.0f, ov_beelden / echt);
               lv_display_enable_invalidation(disp, true);
               lv_obj_t *scr = lv_screen_active();
               if (fase == 1) {
@@ -884,12 +903,14 @@ interval:
           float sec = vorige ? (nu - vorige) / 1000.0f : 1.0f;
           vorige = nu;
           uint32_t f = id(bol_frames);
-          if (id(bol_fase) == 0) {
+          static bool hele_sec_rust = false;
+          if (id(bol_fase) == 0 && hele_sec_rust) {
             id(bol_fps) = f / sec;
             id(bol_scherm_ms) = f ? id(bol_scherm_us_som) / 1000.0f / f : 0.0f;
             id(bol_teken_ms) = f ? id(bol_teken_us_som) / 1000.0f / f : 0.0f;
           }
           id(bol_frames) = 0; id(bol_scherm_us_som) = 0; id(bol_teken_us_som) = 0;
+          hele_sec_rust = id(bol_fase) == 0;
 
           if (id(sw_meten).state) {
             char s[96];
