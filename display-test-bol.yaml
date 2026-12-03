@@ -3,51 +3,49 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
-# v0.3.0 — 2026-12-03 — tweede tekenroute 'direct' (standaard aan): de bol
-#   gaat buiten LVGL om rechtstreeks als 24-bit blok naar het scherm
-#   (geen canvas, geen omzetting). Alleen de puntjes van het vorige beeld
-#   worden gewist i.p.v. het hele vierkant. Schakelaar 'Bol direct
-#   tekenen' in HA: uit = de LVGL-canvasroute van v0.2.0, om te vergelijken.
-#   Gemeten met v0.2.0 bij 1500 puntjes: tekenen 8,6 ms, scherm 49 ms.
-# v0.2.0 — 2026-12-03 — snelle doorgifte naar het scherm: LVGL tekent in
-#   16-bit, het paneel staat op 24-bit. Daardoor zette ESPHome elke pixel
-#   los om (141 ms per beeld, ook bij 400 puntjes). Nu zet een eigen
-#   flush-functie het blok in één lus om naar 24-bit (b,g,r) en geeft het in
-#   één keer door aan de snelle kopieerroute van de driver. Paneel en
-#   kleuren blijven precies zoals ze waren (nog steeds 24-bit).
-#   Extra: 1,5 MB omzetbuffer in PSRAM.
-# v0.1.0 — 2026-12-03 — eerste proef voor de nieuwe stijl (mockup "Rust:
-#   deeltjesbol"): een bol van 650 lichtpuntjes die langzaam draait en
-#   een beetje knikt, op zwart, met de tijd linksonder.
-#   Doel: zien of dit soepel loopt op de P4 en hoeveel puntjes kunnen.
+# v0.4.0 — 2026-12-03 — aanraken: de bol spat uiteen en Thuis schuift erin
+#   (mockups "Aanraken" en "Thuis-dashboard").
+#   RUST   bol draait (directe route uit v0.3.0, 62 fps gemeten).
+#   HEEN   tik ergens: Thuis wordt één keer opgevangen (eigen 'snapshot'
+#          via de flush-functie), daarna ~1 s: puntjes vluchten weg van de
+#          vinger naar de rand (dichtbij eerst), een ring dijt uit vanaf
+#          de vinger, Thuis schuift van onderen erin, puntjes vervagen.
+#   THUIS  LVGL neemt het scherm over (zelfde beeld, dus geen sprong).
+#   TERUG  na 'Bol terug na' seconden zonder aanraking (standaard 20), of
+#          tik op de klok: Thuis zakt weg, de puntjes vliegen van de rand
+#          terug in de draaiende bol.
+#   Thuis is nog een NAMAAK met de getallen uit de mockup (geen HA-data);
+#   alleen klok en datum zijn echt. Knoppen doen nog niets.
+#   Canvasroute en schakelaar 'Bol direct tekenen' weg (direct won ruim).
+#   Log: per overgang het aantal beelden en fps ('bol' in de log).
+# v0.3.0 — 2026-12-03 — directe tekenroute buiten LVGL om: tekenen
+#   4,6 ms, scherm 5,3 ms, 62 fps (gemeten).
+# v0.2.0 — 2026-12-03 — snelle doorgifte LVGL (16-bit) -> paneel (24-bit):
+#   eigen flush-functie i.p.v. de pixel-voor-pixel-route van ESPHome
+#   (141 ms -> 49 ms per beeld bij de canvasroute).
+# v0.1.0 — 2026-12-03 — eerste proef: bol op een LVGL-canvas (141 ms).
 #
 # Wat dit is: een LOSSE testfirmware met dezelfde apparaatnaam en sleutel
-#   als display-test. Flash je hem, dan is het dashboard (display-test.yaml
-#   v0.4.4) even weg; terugzetten = display-test.yaml weer installeren.
-#   Geen geluid, geen dashboard, geen HA-acties.
+#   als display-test. Terug naar het dashboard = display-test.yaml (v0.4.4)
+#   weer installeren. Geen geluid, geen HA-acties.
 #
-# Hoe het tekent: één LVGL-canvas van 720x720 (RGB565, ~1 MB in PSRAM).
-#   Elke beeldwissel: vierkant rond de bol (474x474) zwart maken, alle
-#   puntjes 3D draaien en als 1, 2x2 of plusje (3x3) neerzetten; voorkant
-#   groter en lichter, achterkant klein en donker. Alleen dat vierkant
-#   wordt ververst. Een nieuw beeld begint pas als het vorige op het
-#   scherm staat (geen opgestapeld werk). De draaihoek volgt de klok, dus
-#   de snelheid blijft gelijk, ook als het aantal beelden per seconde zakt.
-#
-# Meten (linksboven op het scherm en in HA):
-#   fps        = beelden per seconde die echt op het scherm komen
-#   tekenen    = tijd voor het berekenen en neerzetten van de puntjes (ms)
-#   scherm     = tijd die LVGL nodig heeft om het vierkant naar het
-#                scherm te sturen (ms)
-#   Vuistregel: 25+ fps voelt soepel, 30+ is mooi.
+# Hoe het tekent:
+#   - Bol in rust: eigen 24-bit blok (474x474) rond de bol, alleen de
+#     puntjes van het vorige beeld wissen, in één keer naar het scherm.
+#   - Overgang: eigen 24-bit beeld van 720x720: opgevangen Thuis-beeld
+#     (verschoven) + puntjes + ring, in één keer naar het scherm. LVGL
+#     tekent dan even niets (invalidatie uit).
+#   - LVGL (Thuis, klok, teksten): 16-bit, eigen snelle omzetting naar
+#     24-bit (v0.2.0).
+#   Geheugen (PSRAM): 3 x ~1,5 MB (omzet, opvang, overgang) + 0,7 MB bol.
 #
 # Bediening:
-#   Tik op het scherm = volgende stap aantal puntjes: 400 / 650 / 1000 / 1500.
+#   Bol: tik ergens = uiteenspatten naar Thuis.
+#   Thuis: tik op de klok = terug naar de bol.
 #   In HA (ESPHome -> display-test): 'Bol aantal deeltjes' (200-1500),
-#   'Bol draaisnelheid' (graden per seconde, standaard 24 = rondje in 15 s),
-#   'Bol meetwaarden tonen' (de regel linksboven aan/uit),
-#   'Bol direct tekenen' (aan = directe route, uit = via LVGL-canvas),
-#   sensoren 'Bol fps', 'Bol tekentijd', 'Bol schermtijd'.
+#   'Bol draaisnelheid' (graden per seconde), 'Bol terug na' (seconden),
+#   'Bol meetwaarden tonen', sensoren 'Bol fps', 'Bol tekentijd',
+#   'Bol schermtijd' (fps en tijden van de bol in rust).
 #
 # Hardware: overgenomen uit display-test.yaml v0.4.4 (JD9365DA-paneel
 #   CUSTOM 24-bit, GT911 touch, backlight GPIO33 + PWM GPIO26,
@@ -60,53 +58,46 @@ esphome:
   friendly_name: Display Test
   min_version: 2025.7.0
   on_boot:
-    # na het aanmaken van LVGL: canvas zwart en meetpunten aan LVGL koppelen
+    # na het aanmaken van LVGL: buffers en de snelle flush-functie
     - priority: -100
       then:
         - lambda: |-
-            lv_canvas_fill_bg(id(bol), lv_color_hex(0x000000), LV_OPA_COVER);
-            lv_display_t *d = lv_display_get_default();
-            // begin van het tekenwerk van LVGL (alleen als er iets te verversen is)
-            lv_display_add_event_cb(d, [](lv_event_t *e) {
-              id(bol_t_render_start) = micros();
-            }, LV_EVENT_RENDER_START, nullptr);
-            // beeld klaar en naar het scherm gestuurd
-            lv_display_add_event_cb(d, [](lv_event_t *e) {
-              if (id(sw_direct).state) return;   // directe route meet zelf
-              id(bol_frames) += 1;
-              id(bol_scherm_us_som) += micros() - id(bol_t_render_start);
-            }, LV_EVENT_RENDER_READY, nullptr);
-            // einde van elke verversronde: volgend bolbeeld mag getekend worden
-            lv_display_add_event_cb(d, [](lv_event_t *e) {
-              id(bol_klaar) = true;
-            }, LV_EVENT_REFR_READY, nullptr);
-            // snelle doorgifte LVGL (16-bit) -> paneel (24-bit, b,g,r)
-            static uint8_t *omzet = (uint8_t *) heap_caps_malloc(720 * 720 * 3, MALLOC_CAP_SPIRAM);
-            static uint8_t r5[32], g6[64];
-            for (int i = 0; i < 32; i++) r5[i] = (i << 3) | (i >> 2);
-            for (int i = 0; i < 64; i++) g6[i] = (i << 2) | (i >> 4);
-            if (omzet == nullptr) {
-              ESP_LOGE("bol", "omzetbuffer MISLUKT: blijft de trage route van ESPHome");
+            id(bol_omzet) = (uint8_t *) heap_caps_malloc(720 * 720 * 3, MALLOC_CAP_SPIRAM);
+            id(bol_opvang) = (uint8_t *) heap_caps_malloc(720 * 720 * 3, MALLOC_CAP_SPIRAM);
+            id(bol_beeld) = (uint8_t *) heap_caps_malloc(720 * 720 * 3, MALLOC_CAP_SPIRAM);
+            if (!id(bol_omzet) || !id(bol_opvang) || !id(bol_beeld)) {
+              ESP_LOGE("bol", "beeldbuffers MISLUKT");
             } else {
-              lv_display_set_flush_cb(d, [](lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
-                if (!id(lvgl_main)->is_paused()) {
-                  const int w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
-                  const uint16_t *src = (const uint16_t *) px;
-                  uint8_t *dst = omzet;
-                  for (int i = w * h; i > 0; i--) {
+              memset(id(bol_opvang), 0, 720 * 720 * 3);
+              // LVGL (16-bit) -> paneel (24-bit, b,g,r); bij 'opvangen' naar de opvangbuffer
+              lv_display_set_flush_cb(lv_display_get_default(), [](lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
+                static uint8_t r5[32], g6[64];
+                static bool lut = false;
+                if (!lut) {
+                  for (int i = 0; i < 32; i++) r5[i] = (i << 3) | (i >> 2);
+                  for (int i = 0; i < 64; i++) g6[i] = (i << 2) | (i >> 4);
+                  lut = true;
+                }
+                const int w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
+                const uint16_t *src = (const uint16_t *) px;
+                const bool vang = id(bol_vangen);
+                for (int y = 0; y < h; y++) {
+                  uint8_t *dst = vang ? id(bol_opvang) + ((a->y1 + y) * 720 + a->x1) * 3
+                                      : id(bol_omzet) + y * w * 3;
+                  for (int x = 0; x < w; x++) {
                     uint16_t c = *src++;
                     dst[0] = r5[c & 0x1F];          // blauw
                     dst[1] = g6[(c >> 5) & 0x3F];   // groen
                     dst[2] = r5[c >> 11];           // rood
                     dst += 3;
                   }
-                  static_cast<display::Display *>(id(my_display))
-                      ->draw_pixels_at(a->x1, a->y1, w, h, omzet, display::COLOR_BITNESS_888, false);
                 }
+                if (!vang && !id(lvgl_main)->is_paused())
+                  static_cast<display::Display *>(id(my_display))
+                      ->draw_pixels_at(a->x1, a->y1, w, h, id(bol_omzet), display::COLOR_BITNESS_888, false);
                 lv_display_flush_ready(disp);
               });
             }
-            if (id(sw_direct).state) lv_obj_add_flag(id(bol), LV_OBJ_FLAG_HIDDEN);
             ESP_LOGI("bol", "PSRAM vrij %u KB, intern RAM vrij %u KB",
                      (unsigned) (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
                      (unsigned) (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
@@ -466,6 +457,24 @@ display:
       - [0x29]
       - delay 20ms
 
+switch:
+  # BL_EN = GPIO33: boost van de schermverlichting aan (uit display-test v0.2.0)
+  - platform: gpio
+    id: backlight_enable
+    name: "Backlight enable"
+    pin: GPIO33
+    restore_mode: ALWAYS_ON
+  - platform: template
+    id: sw_meten
+    name: "Bol meetwaarden tonen"
+    icon: mdi:speedometer
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - lvgl.widget.show: lbl_meet
+    on_turn_off:
+      - lvgl.widget.hide: lbl_meet
 
 time:
   - platform: homeassistant
@@ -479,24 +488,78 @@ font:
   - file: "gfonts://JetBrains Mono"
     id: f_klein
     size: 18
+  # Thuis (maten uit de mockup, kleinste tekst 11 -> 13 px)
+  - file: "gfonts://JetBrains Mono"
+    id: f_s13
+    size: 13
+    glyphsets: [GF_Latin_Core]
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 700
+    id: f_s13b
+    size: 13
+  - file: "gfonts://JetBrains Mono"
+    id: f_s14
+    size: 14
+    glyphsets: [GF_Latin_Core]
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 500
+    id: f_s18m
+    size: 18
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 500
+    id: f_klok
+    size: 84
+    glyphs: "0123456789:-"
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 500
+    id: f_weer
+    size: 52
+    glyphs: "0123456789°-"
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 700
+    id: f_badge
+    size: 12
+    glyphs: "PG"
 
 globals:
-  - id: bol_klaar          # vorige beeld staat op het scherm
+  - id: bol_fase           # 0 rust, 1 uiteenspatten, 2 Thuis, 3 terug, 4 start heen, 5 start terug
+    type: int
+    initial_value: "0"
+  - id: bol_tx             # waar de vinger neerkwam
+    type: int
+    initial_value: "360"
+  - id: bol_ty
+    type: int
+    initial_value: "340"
+  - id: bol_vangen         # flush schrijft naar de opvangbuffer i.p.v. het scherm
     type: bool
-    initial_value: "true"
-  - id: bol_frames         # beelden op het scherm (teller per seconde)
+    initial_value: "false"
+  - id: bol_omzet          # 720x720x3: omzetting LVGL -> paneel
+    type: uint8_t *
+    initial_value: "nullptr"
+  - id: bol_opvang         # 720x720x3: opgevangen Thuis-beeld
+    type: uint8_t *
+    initial_value: "nullptr"
+  - id: bol_beeld          # 720x720x3: beeld tijdens een overgang
+    type: uint8_t *
+    initial_value: "nullptr"
+  - id: bol_frames         # beelden van de bol in rust (per seconde)
     type: uint32_t
     initial_value: "0"
-  - id: bol_t_render_start
+  - id: bol_scherm_us_som
     type: uint32_t
     initial_value: "0"
-  - id: bol_scherm_us_som  # som schermtijd (µs) in deze seconde
-    type: uint32_t
-    initial_value: "0"
-  - id: bol_teken_us_som   # som tekentijd (µs) in deze seconde
-    type: uint32_t
-    initial_value: "0"
-  - id: bol_teken_n
+  - id: bol_teken_us_som
     type: uint32_t
     initial_value: "0"
   - id: bol_fps
@@ -533,40 +596,18 @@ number:
     optimistic: true
     restore_value: true
     entity_category: config
-
-switch:
-  # BL_EN = GPIO33: boost van de schermverlichting aan (uit display-test v0.2.0)
-  - platform: gpio
-    id: backlight_enable
-    name: "Backlight enable"
-    pin: GPIO33
-    restore_mode: ALWAYS_ON
   - platform: template
-    id: sw_direct
-    name: "Bol direct tekenen"
-    icon: mdi:lightning-bolt
+    id: n_terug
+    name: "Bol terug na"
+    icon: mdi:timer-sand
+    unit_of_measurement: "s"
+    min_value: 5
+    max_value: 300
+    step: 5
+    initial_value: 20
     optimistic: true
-    restore_mode: RESTORE_DEFAULT_ON
+    restore_value: true
     entity_category: config
-    on_turn_on:
-      - lambda: 'if (id(bol) != nullptr) lv_obj_add_flag(id(bol), LV_OBJ_FLAG_HIDDEN);'
-    on_turn_off:
-      - lambda: |-
-          if (id(bol) != nullptr) {
-            lv_obj_remove_flag(id(bol), LV_OBJ_FLAG_HIDDEN);
-            lv_obj_invalidate(id(bol));
-          }
-  - platform: template
-    id: sw_meten
-    name: "Bol meetwaarden tonen"
-    icon: mdi:speedometer
-    optimistic: true
-    restore_mode: RESTORE_DEFAULT_ON
-    entity_category: config
-    on_turn_on:
-      - lvgl.widget.show: lbl_meet
-    on_turn_off:
-      - lvgl.widget.hide: lbl_meet
 
 sensor:
   - platform: template
@@ -592,35 +633,48 @@ sensor:
     lambda: 'return id(bol_scherm_ms);'
 
 interval:
-  # ---- één beeld van de bol (zo vaak als LVGL het bijhoudt, max ~60/s)
+  # ---- één beeld: bol in rust, of een overgang (max ~60 per seconde)
   - interval: 16ms
     then:
       - lambda: |-
-          const bool direct = id(sw_direct).state;
-          if (!direct && !id(bol_klaar)) return;   // canvasroute: vorige beeld nog onderweg
+          int fase = id(bol_fase);
+          if (fase == 2) return;                // Thuis: LVGL tekent
+          if (!id(bol_beeld) || !id(bol_opvang)) return;
 
           // vaste maten uit de mockup
           constexpr float CX = 360.0f, CY = 340.0f, R = 230.0f;
-          constexpr int X0 = 123, X1 = 597, Y0 = 103, Y1 = 577;   // vierkant rond de bol (474x474)
+          constexpr int X0 = 123, X1 = 597, Y0 = 103, Y1 = 577;   // vierkant rond de bol
+          constexpr int W = X1 - X0, H = Y1 - Y0;                 // 474x474
           constexpr int MAXN = 1500;
           constexpr float KLEUR = 237.0f;       // #EDEDED
+          constexpr int RIJ = 720 * 3;
 
           static float ux[MAXN], uy[MAXN], uz[MAXN];
           static int gebouwd = 0;
           static float hoek = 0.0f, t_tot = 0.0f;
           static uint32_t vorige_us = 0;
-          static uint16_t grijs[256];
-          static bool lut = false;
-
-          if (!lut) {                           // grijstinten als RGB565
-            for (int v = 0; v < 256; v++)
-              grijs[v] = ((v >> 3) << 11) | ((v >> 2) << 5) | (v >> 3);
-            lut = true;
+          // overgang: begin (a), eind (b), helderheid, grootte, vertraging
+          static float ax[MAXN], ay[MAXN], bx[MAXN], by[MAXN], av[MAXN], vertr[MAXN];
+          static uint8_t klas[MAXN];
+          static uint32_t start_us = 0, ov_beelden = 0;
+          static uint32_t rnd = 12345;
+          // bol in rust: eigen blok + lijst van gezette pixels
+          static uint8_t *d = nullptr;
+          static uint32_t *vlek = nullptr;
+          static int nvlek = -1;
+          if (d == nullptr) {
+            d = (uint8_t *) heap_caps_malloc(W * H * 3, MALLOC_CAP_SPIRAM);
+            vlek = (uint32_t *) malloc(MAXN * 5 * sizeof(uint32_t));
+            if (d == nullptr || vlek == nullptr) { ESP_LOGE("bol", "geheugen bol MISLUKT"); return; }
           }
+
+          auto rnd01 = [&]() { rnd = rnd * 1664525u + 1013904223u; return (rnd >> 8) / 16777216.0f; };
+          auto ease_out = [](float u) { u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u); float k = 1.0f - u; return 1.0f - k * k * k; };
 
           int n = (int) id(n_deeltjes).state;
           if (n < 50) n = 50;
           if (n > MAXN) n = MAXN;
+          if (fase == 1 || fase == 3) n = gebouwd;   // niet wisselen midden in een overgang
           if (n != gebouwd) {                   // gelijk verdeelde punten (Fibonacci-bol)
             const float ga = 3.14159265f * (3.0f - sqrtf(5.0f));
             for (int i = 0; i < n; i++) {
@@ -632,6 +686,7 @@ interval:
             gebouwd = n;
           }
 
+          // de bol draait altijd door (ook tijdens 'terug': puntjes vliegen naar de draaiende bol)
           uint32_t nu = micros();
           float dt = vorige_us ? (nu - vorige_us) / 1e6f : 0.0f;
           vorige_us = nu;
@@ -639,98 +694,188 @@ interval:
           t_tot += dt;
           hoek += id(n_snelheid).state * 0.01745329f * dt;
           if (hoek > 6.2831853f) hoek -= 6.2831853f;
-          float knik = 0.35f + 0.06f * sinf(t_tot * 0.35f);   // langzaam knikken
-
-          uint32_t t0 = micros();
+          const float knik = 0.35f + 0.06f * sinf(t_tot * 0.35f);
           const float ca = cosf(hoek), sa = sinf(hoek), ct = cosf(knik), st = sinf(knik);
 
-          if (direct) {
-            // ---- directe route: eigen 24-bit blok (b,g,r) rond de bol
-            constexpr int W = X1 - X0, H = Y1 - Y0;
-            static uint8_t *d = (uint8_t *) heap_caps_malloc(W * H * 3, MALLOC_CAP_SPIRAM);
-            static uint32_t *vlek = (uint32_t *) malloc(MAXN * 5 * sizeof(uint32_t));
-            static int nvlek = -1;
-            if (d == nullptr || vlek == nullptr) {
-              ESP_LOGE("bol", "geheugen voor directe route MISLUKT");
-              return;
-            }
-            if (nvlek < 0) { memset(d, 0, W * H * 3); nvlek = 0; }
-            for (int k = 0; k < nvlek; k++) {      // alleen vorige puntjes wissen
-              uint8_t *q = d + vlek[k]; q[0] = q[1] = q[2] = 0;
-            }
-            nvlek = 0;
-            const int rij = W * 3;
+          // positie op het scherm, z2 = -1 achter ... +1 voor
+          auto proj = [&](int i, float &sx, float &sy, float &z2) {
+            float x = ux[i] * ca + uz[i] * sa;
+            float z = -ux[i] * sa + uz[i] * ca;
+            sy = CY + (uy[i] * ct - z * st) * R;
+            z2 = uy[i] * st + z * ct;
+            sx = CX + x * R;
+          };
+          auto helder = [&](float z2) { float v = (0.18f + (z2 + 1.0f) * 0.41f) * KLEUR; return v > 255.0f ? 255.0f : v; };
+          auto klasse = [](float z2) -> uint8_t { return z2 < -0.3f ? 0 : (z2 < 0.45f ? 1 : 2); };
+          // afstand vanaf (px,py) in richting (dx,dy) tot 6 px van de rand
+          auto tot_rand = [](float px, float py, float dx, float dy) {
+            float te = 1e9f;
+            if (dx > 0.001f) te = fminf(te, (713.0f - px) / dx); else if (dx < -0.001f) te = fminf(te, (6.0f - px) / dx);
+            if (dy > 0.001f) te = fminf(te, (713.0f - py) / dy); else if (dy < -0.001f) te = fminf(te, (6.0f - py) / dy);
+            return te < 0.0f ? 0.0f : te;
+          };
+
+          lv_display_t *disp = lv_display_get_default();
+          // huidige LVGL-pagina één keer opvangen (24-bit) zonder hem te laten zien
+          auto opvangen = [&]() {
+            uint32_t tv = micros();
+            lv_display_enable_invalidation(disp, true);
+            lv_obj_invalidate(lv_screen_active());
+            id(bol_vangen) = true;
+            lv_refr_now(disp);
+            id(bol_vangen) = false;
+            lv_display_enable_invalidation(disp, false);   // LVGL tekent even niets
+            ESP_LOGI("bol", "pagina opgevangen in %u ms", (unsigned) ((micros() - tv) / 1000));
+          };
+
+          // ---------------- start uiteenspatten
+          if (fase == 4) {
+            id(lvgl_main)->show_page(id(page_thuis)->index, LV_SCREEN_LOAD_ANIM_NONE, 0);
+            opvangen();
+            const float tx = id(bol_tx), ty = id(bol_ty);
             for (int i = 0; i < n; i++) {
-              float x = ux[i] * ca + uz[i] * sa;
-              float z = -ux[i] * sa + uz[i] * ca;
-              float y2 = uy[i] * ct - z * st;
-              float z2 = uy[i] * st + z * ct;
-              int lx = (int) (CX + x * R) - X0;
-              int ly = (int) (CY + y2 * R) - Y0;
-              int v = (int) ((0.18f + (z2 + 1.0f) * 0.41f) * KLEUR);
-              if (v > 255) v = 255;
-              const uint8_t g = (uint8_t) v;
-              const uint32_t o = (uint32_t) (ly * W + lx) * 3;
-              #define ZET3(off) do { uint8_t *q = d + (off); if (q[1] < g) { \
-                  if (q[1] == 0) vlek[nvlek++] = (off); q[0] = q[1] = q[2] = g; } } while (0)
-              if (z2 < -0.3f) {
-                ZET3(o);
-              } else if (z2 < 0.45f) {
-                ZET3(o); ZET3(o + 3); ZET3(o + rij); ZET3(o + rij + 3);
-              } else {
-                ZET3(o); ZET3(o - 3); ZET3(o + 3); ZET3(o - rij); ZET3(o + rij);
-              }
-              #undef ZET3
+              float sx, sy, z2;
+              proj(i, sx, sy, z2);
+              ax[i] = sx; ay[i] = sy; av[i] = helder(z2); klas[i] = klasse(z2);
+              float dx = sx - tx, dy = sy - ty, afst = sqrtf(dx * dx + dy * dy);
+              if (afst < 1.0f) { float h = rnd01() * 6.2831853f; dx = cosf(h); dy = sinf(h); afst = 1.0f; }
+              else { dx /= afst; dy /= afst; }
+              const float f = 0.45f + sqrtf(rnd01()) * 0.55f;   // verdeling uit de mockup
+              const float te = tot_rand(sx, sy, dx, dy) * f;
+              bx[i] = sx + dx * te; by[i] = sy + dy * te;
+              vertr[i] = fminf(afst, 400.0f) / 400.0f * 0.15f; // dichtbij de vinger eerst
             }
-            uint32_t t1 = micros();
+            start_us = micros(); ov_beelden = 0;
+            fase = 1; id(bol_fase) = 1;
+          }
+          // ---------------- start terug naar de bol
+          else if (fase == 5) {
+            opvangen();                         // Thuis zoals hij nu is
+            id(lvgl_main)->show_page(id(page_bol)->index, LV_SCREEN_LOAD_ANIM_NONE, 0);
+            for (int i = 0; i < n; i++) {
+              float h = rnd01() * 6.2831853f, dx = cosf(h), dy = sinf(h);
+              const float te = tot_rand(CX, CY, dx, dy) * (0.45f + sqrtf(rnd01()) * 0.55f);
+              ax[i] = CX + dx * te; ay[i] = CY + dy * te;
+              vertr[i] = rnd01() * 0.12f;
+            }
+            start_us = micros(); ov_beelden = 0;
+            fase = 3; id(bol_fase) = 3;
+          }
+
+          // ---------------- overgang: opgevangen pagina + puntjes, heel scherm
+          if (fase == 1 || fase == 3) {
+            const float t = (micros() - start_us) / 1e6f;
+            uint8_t *F = id(bol_beeld);
+            const uint8_t *S = id(bol_opvang);
+
+            int off;                            // pagina schuift van onderen in / zakt weg
+            if (fase == 1) off = (int) ((1.0f - ease_out((t - 0.2f) / 0.65f)) * 720.0f);
+            else { float u = t / 0.6f; u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u); off = (int) (u * u * u * 720.0f); }
+            if (off < 0) off = 0;
+            if (off > 720) off = 720;
+            if (off > 0) memset(F, 0, off * RIJ);
+            if (off < 720) memcpy(F + off * RIJ, S, (720 - off) * RIJ);
+
+            auto zet = [&](int x, int y, uint8_t g) {
+              if ((unsigned) x >= 720u || (unsigned) y >= 720u) return;
+              uint8_t *q = F + (y * 720 + x) * 3;
+              if (q[0] < g) q[0] = g;
+              if (q[1] < g) q[1] = g;
+              if (q[2] < g) q[2] = g;
+            };
+            auto stip = [&](int x, int y, uint8_t g, uint8_t k) {
+              zet(x, y, g);
+              if (k == 1) { zet(x + 1, y, g); zet(x, y + 1, g); zet(x + 1, y + 1, g); }
+              else if (k == 2) { zet(x - 1, y, g); zet(x + 1, y, g); zet(x, y - 1, g); zet(x, y + 1, g); }
+            };
+
+            if (fase == 1) {
+              float vaag = t < 0.55f ? 1.0f : 1.0f - (t - 0.55f) / 0.45f;
+              if (vaag < 0.0f) vaag = 0.0f;
+              for (int i = 0; i < n; i++) {
+                const float e = ease_out((t - vertr[i]) / 0.7f);
+                const int g = (int) (av[i] * vaag);
+                if (g > 0) stip((int) (ax[i] + (bx[i] - ax[i]) * e), (int) (ay[i] + (by[i] - ay[i]) * e), (uint8_t) g, klas[i]);
+              }
+              if (t < 0.6f) {                   // ring vanaf de vinger
+                const float u = t / 0.6f, r = 20.0f + 180.0f * ease_out(u);
+                const uint8_t g = (uint8_t) (KLEUR * 0.45f * (1.0f - u));
+                const int stappen = (int) (6.2831853f * r);
+                const float tx = id(bol_tx), ty = id(bol_ty);
+                for (int k = 0; k < stappen; k++) {
+                  const float h = k * 6.2831853f / stappen;
+                  zet((int) (tx + cosf(h) * r), (int) (ty + sinf(h) * r), g);
+                }
+              }
+            } else {
+              float a = t / 0.35f;
+              if (a > 1.0f) a = 1.0f;
+              for (int i = 0; i < n; i++) {
+                float sx, sy, z2;
+                proj(i, sx, sy, z2);            // doel = de draaiende bol van nu
+                const float e = ease_out((t - 0.15f - vertr[i]) / 0.75f);
+                stip((int) (ax[i] + (sx - ax[i]) * e), (int) (ay[i] + (sy - ay[i]) * e),
+                     (uint8_t) (helder(z2) * a), klasse(z2));
+              }
+            }
+
             if (!id(lvgl_main)->is_paused())
               static_cast<display::Display *>(id(my_display))
-                  ->draw_pixels_at(X0, Y0, W, H, d, display::COLOR_BITNESS_888, false);
-            id(bol_teken_us_som) += t1 - t0;
-            id(bol_teken_n) += 1;
-            id(bol_scherm_us_som) += micros() - t1;
-            id(bol_frames) += 1;
+                  ->draw_pixels_at(0, 0, 720, 720, F, display::COLOR_BITNESS_888, false);
+            ov_beelden++;
+
+            if (t >= 1.0f) {
+              ESP_LOGI("bol", "%s: %u beelden in %.0f ms (%.0f fps)", fase == 1 ? "uiteenspatten" : "terug",
+                       (unsigned) ov_beelden, t * 1000.0f, ov_beelden / t);
+              lv_display_enable_invalidation(disp, true);
+              lv_obj_t *scr = lv_screen_active();
+              if (fase == 1) {
+                lv_obj_invalidate(scr);         // Thuis: zelfde beeld, nu door LVGL
+                id(bol_fase) = 2;
+              } else {
+                // bol-pagina: alles behalve het vierkant van de bol (daar tekent de bol)
+                lv_area_t b1 = {0, 0, 719, Y0 - 1}, b2 = {0, Y1, 719, 719};
+                lv_area_t b3 = {0, Y0, X0 - 1, Y1 - 1}, b4 = {X1, Y0, 719, Y1 - 1};
+                lv_obj_invalidate_area(scr, &b1); lv_obj_invalidate_area(scr, &b2);
+                lv_obj_invalidate_area(scr, &b3); lv_obj_invalidate_area(scr, &b4);
+                nvlek = -1;                     // bolblok helemaal opnieuw
+                id(bol_fase) = 0;
+              }
+            }
             return;
           }
 
-          // ---- canvasroute (v0.2.0): via LVGL
-          lv_draw_buf_t *db = lv_canvas_get_draw_buf(id(bol));
-          uint16_t *buf = (uint16_t *) db->data;
-          const int stride = db->header.stride / 2;
-
-          for (int y = Y0; y < Y1; y++)
-            memset(&buf[y * stride + X0], 0, (X1 - X0) * 2);
-
-          for (int i = 0; i < n; i++) {
-            float x = ux[i] * ca + uz[i] * sa;
-            float z = -ux[i] * sa + uz[i] * ca;
-            float y2 = uy[i] * ct - z * st;
-            float z2 = uy[i] * st + z * ct;            // -1 = achter, +1 = voor
-            int sx = (int) (CX + x * R);
-            int sy = (int) (CY + y2 * R);
-            int v = (int) ((0.18f + (z2 + 1.0f) * 0.41f) * KLEUR);
-            if (v > 255) v = 255;
-            uint16_t c = grijs[v];
-            uint16_t *p = &buf[sy * stride + sx];
-            // lichtste wint: overlappende puntjes worden niet donkerder
-            #define ZET(q) do { if (c > *(q)) *(q) = c; } while (0)
-            if (z2 < -0.3f) {                          // achterkant: 1 pixel
-              ZET(p);
-            } else if (z2 < 0.45f) {                   // midden: 2x2
-              ZET(p); ZET(p + 1); ZET(p + stride); ZET(p + stride + 1);
-            } else {                                   // voorkant: plusje 3x3
-              ZET(p); ZET(p - 1); ZET(p + 1); ZET(p - stride); ZET(p + stride);
-            }
-            #undef ZET
+          // ---------------- bol in rust (directe route, v0.3.0)
+          uint32_t t0 = micros();
+          if (nvlek < 0) { memset(d, 0, W * H * 3); nvlek = 0; }
+          for (int k = 0; k < nvlek; k++) {     // alleen vorige puntjes wissen
+            uint8_t *q = d + vlek[k]; q[0] = q[1] = q[2] = 0;
           }
+          nvlek = 0;
+          const int rij = W * 3;
+          for (int i = 0; i < n; i++) {
+            float sx, sy, z2;
+            proj(i, sx, sy, z2);
+            const uint8_t g = (uint8_t) helder(z2);
+            const uint32_t o = (uint32_t) (((int) sy - Y0) * W + ((int) sx - X0)) * 3;
+            #define ZET3(off) do { uint8_t *q = d + (off); if (q[1] < g) { \
+                if (q[1] == 0) vlek[nvlek++] = (off); q[0] = q[1] = q[2] = g; } } while (0)
+            switch (klasse(z2)) {
+              case 0: ZET3(o); break;                                          // achter: 1 pixel
+              case 1: ZET3(o); ZET3(o + 3); ZET3(o + rij); ZET3(o + rij + 3); break;   // midden: 2x2
+              default: ZET3(o); ZET3(o - 3); ZET3(o + 3); ZET3(o - rij); ZET3(o + rij); // voor: plusje
+            }
+            #undef ZET3
+          }
+          uint32_t t1 = micros();
+          if (!id(lvgl_main)->is_paused())
+            static_cast<display::Display *>(id(my_display))
+                ->draw_pixels_at(X0, Y0, W, H, d, display::COLOR_BITNESS_888, false);
+          id(bol_teken_us_som) += t1 - t0;
+          id(bol_scherm_us_som) += micros() - t1;
+          id(bol_frames) += 1;
 
-          lv_area_t a = { X0, Y0, X1 - 1, Y1 - 1 };
-          lv_obj_invalidate_area(id(bol), &a);
-          id(bol_klaar) = false;
-          id(bol_teken_us_som) += micros() - t0;
-          id(bol_teken_n) += 1;
-
-  # ---- meetwaarden en klok, elke seconde
+  # ---- meetwaarden, klokken en 'terug na', elke seconde
   - interval: 1s
     then:
       - lambda: |-
@@ -739,16 +884,17 @@ interval:
           float sec = vorige ? (nu - vorige) / 1000.0f : 1.0f;
           vorige = nu;
           uint32_t f = id(bol_frames);
-          id(bol_fps) = f / sec;
-          id(bol_scherm_ms) = f ? id(bol_scherm_us_som) / 1000.0f / f : 0.0f;
-          id(bol_teken_ms) = id(bol_teken_n) ? id(bol_teken_us_som) / 1000.0f / id(bol_teken_n) : 0.0f;
-          id(bol_frames) = 0; id(bol_scherm_us_som) = 0;
-          id(bol_teken_us_som) = 0; id(bol_teken_n) = 0;
+          if (id(bol_fase) == 0) {
+            id(bol_fps) = f / sec;
+            id(bol_scherm_ms) = f ? id(bol_scherm_us_som) / 1000.0f / f : 0.0f;
+            id(bol_teken_ms) = f ? id(bol_teken_us_som) / 1000.0f / f : 0.0f;
+          }
+          id(bol_frames) = 0; id(bol_scherm_us_som) = 0; id(bol_teken_us_som) = 0;
 
           if (id(sw_meten).state) {
             char s[96];
-            snprintf(s, sizeof(s), "%.0f fps | %d deeltjes | %s\ntekenen %.1f ms | scherm %.1f ms",
-                     id(bol_fps), (int) id(n_deeltjes).state, id(sw_direct).state ? "direct" : "lvgl", id(bol_teken_ms), id(bol_scherm_ms));
+            snprintf(s, sizeof(s), "%.0f fps | %d deeltjes\ntekenen %.1f ms | scherm %.1f ms",
+                     id(bol_fps), (int) id(n_deeltjes).state, id(bol_teken_ms), id(bol_scherm_ms));
             lv_label_set_text(id(lbl_meet), s);
           }
 
@@ -757,20 +903,32 @@ interval:
             static int laatste_min = -1;
             if (t.minute != laatste_min) {
               laatste_min = t.minute;
-              lv_label_set_text(id(lbl_tijd), t.strftime("%H:%M").c_str());
+              static const char *dagen[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
+              static const char *maanden[] = {"januari", "februari", "maart", "april", "mei", "juni", "juli",
+                                              "augustus", "september", "oktober", "november", "december"};
+              std::string hm = t.strftime("%H:%M");
+              lv_label_set_text(id(lbl_tijd), hm.c_str());
+              lv_label_set_text(id(lbl_thuis_tijd), hm.c_str());
+              char dat[40];
+              snprintf(dat, sizeof(dat), "%s %d %s", dagen[t.day_of_week - 1], t.day_of_month, maanden[t.month - 1]);
+              lv_label_set_text(id(lbl_thuis_datum), dat);
             }
           }
+
+          // Thuis: na 'Bol terug na' seconden zonder aanraking terug naar de bol
+          if (id(bol_fase) == 2 &&
+              lv_display_get_inactive_time(nullptr) > (uint32_t) (id(n_terug).state * 1000.0f))
+            id(bol_fase) = 5;
 
 # ---------------------------------------------------------------- LVGL
 lvgl:
   id: lvgl_main
   buffer_size: 100%       # 720x720 x 2 B = ~1 MB in PSRAM (zoals display-test)
-  refresh_interval: 16ms  # LVGL mag tot ~60 keer per seconde verversen
+  refresh_interval: 16ms
   displays:
     - my_display
   touchscreens:
     - my_touchscreen
-  bg_color: 0x000000
   theme:
     obj:
       border_width: 0
@@ -779,17 +937,11 @@ lvgl:
       bg_opa: TRANSP
       radius: 0
   pages:
+    # -------- bol (de bol zelf tekent buiten LVGL om in het vierkant 123..597 x 103..577)
     - id: page_bol
       bg_color: 0x000000
       bg_opa: COVER
-      pad_all: 0
       widgets:
-        - canvas:
-            id: bol
-            x: 0
-            y: 0
-            width: 720
-            height: 720
         - label:
             id: lbl_tijd
             x: 54
@@ -811,19 +963,242 @@ lvgl:
             text: "meten..."
             text_font: f_klein
             text_color: 0x5A8F5A
-        # tik waar dan ook = volgende stap aantal deeltjes
+        # tik waar dan ook = uiteenspatten vanaf de vinger
         - obj:
             x: 0
             y: 0
             width: 720
             height: 720
-            bg_opa: TRANSP
-            on_click:
+            on_press:
               - lambda: |-
-                  static const int stappen[] = {400, 650, 1000, 1500};
-                  int nu = (int) id(n_deeltjes).state, volgende = stappen[0];
-                  for (int i = 0; i < 4; i++)
-                    if (stappen[i] > nu) { volgende = stappen[i]; break; }
-                  auto call = id(n_deeltjes).make_call();
-                  call.set_value(volgende);
-                  call.perform();
+                  if (id(bol_fase) != 0) return;
+                  lv_point_t p;
+                  lv_indev_get_point(lv_indev_active(), &p);
+                  id(bol_tx) = p.x;
+                  id(bol_ty) = p.y;
+                  id(bol_fase) = 4;
+
+    # -------- Thuis (NAMAAK uit de mockup: alleen klok en datum zijn echt)
+    - id: page_thuis
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # Nu speelt: hoes
+        - obj:
+            x: 28
+            y: 28
+            width: 396
+            height: 396
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            clip_corner: true
+            widgets:
+              - obj:
+                  x: 150
+                  y: -60
+                  width: 300
+                  height: 300
+                  radius: 600
+                  bg_color: 0xC8321F
+                  bg_opa: COVER
+              - obj:
+                  x: -120
+                  y: 120
+                  width: 504
+                  height: 504
+                  radius: 600
+                  border_width: 22
+                  border_color: 0x0B0B0C
+              - obj:
+                  x: -70
+                  y: 170
+                  width: 396
+                  height: 396
+                  radius: 600
+                  border_width: 18
+                  border_color: 0x1E1E21
+              - obj:
+                  x: -20
+                  y: 220
+                  width: 288
+                  height: 288
+                  radius: 600
+                  border_width: 14
+                  border_color: 0x0B0B0C
+              - label:
+                  x: 20
+                  y: 334
+                  text: "NU SPEELT · SLAAPKAMER"
+                  text_font: f_s13
+                  text_color: 0xB5B5B5
+              - label:
+                  x: 20
+                  y: 354
+                  text: "JOE 80s & 90s"
+                  text_font: f_s18m
+                  text_color: 0xEDEDED
+        # volume
+        - obj:
+            x: 450
+            y: 28
+            width: 4
+            height: 372
+            radius: 2
+            bg_color: 0x2A2A2E
+            bg_opa: COVER
+        - obj:
+            x: 450
+            y: 326
+            width: 4
+            height: 74
+            radius: 2
+            bg_color: 0xEDEDED
+            bg_opa: COVER
+        - obj:
+            x: 444
+            y: 318
+            width: 16
+            height: 16
+            radius: 600
+            bg_color: 0xEDEDED
+            bg_opa: COVER
+        - label:
+            x: 436
+            y: 406
+            width: 32
+            text_align: CENTER
+            text: "20"
+            text_font: f_s13
+            text_color: 0x8C8C8C
+        # twee ronde knoppen
+        - obj:
+            x: 484
+            y: 28
+            width: 96
+            height: 96
+            radius: 600
+            bg_color: 0x1A1A1D
+            bg_opa: COVER
+            widgets:
+              - label:
+                  align: CENTER
+                  text: ""
+                  text_font: montserrat_28
+                  text_color: 0xEDEDED
+        - label:
+            x: 484
+            y: 134
+            width: 96
+            text_align: CENTER
+            text: "zonwering\nopen"
+            text_font: f_s13
+            text_color: 0xB5B5B5
+        - obj:
+            x: 596
+            y: 28
+            width: 96
+            height: 96
+            radius: 600
+            bg_color: 0x4C8DFF
+            bg_opa: COVER
+            widgets:
+              - label:
+                  align: CENTER
+                  text: ""
+                  text_font: montserrat_28
+                  text_color: 0x050506
+        - label:
+            x: 596
+            y: 134
+            width: 96
+            text_align: CENTER
+            text: "papier\nvandaag"
+            text_font: f_s13
+            text_color: 0xB5B5B5
+        # weer
+        - obj:
+            x: 484
+            y: 236
+            width: 208
+            height: 188
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label:
+                  x: 20
+                  y: 16
+                  text: "7°"
+                  text_font: f_weer
+                  text_color: 0xEDEDED
+              - label:
+                  x: 20
+                  y: 132
+                  text: "bewolkt · droog\nkomende 2 uur"
+                  text_font: f_s13
+                  text_color: 0xB5B5B5
+        # klok
+        - label:
+            id: lbl_thuis_tijd
+            x: 28
+            y: 572
+            text: "--:--"
+            text_font: f_klok
+            text_color: 0xEDEDED
+        - label:
+            id: lbl_thuis_datum
+            x: 32
+            y: 672
+            text: ""
+            text_font: f_s14
+            text_color: 0xB5B5B5
+        # afval + stroom
+        - obj:
+            x: 400
+            y: 553
+            width: 22
+            height: 22
+            radius: 5
+            bg_color: 0x4C8DFF
+            bg_opa: COVER
+            widgets:
+              - label: {align: CENTER, text: "P", text_font: f_badge, text_color: 0x050506}
+        - label: {x: 434, y: 556, text: "papier", text_font: f_s13, text_color: 0xEDEDED}
+        - label: {x: 560, y: 556, width: 132, text_align: RIGHT, text: "vandaag", text_font: f_s13b, text_color: 0xEDEDED}
+        - obj:
+            x: 400
+            y: 587
+            width: 22
+            height: 22
+            radius: 5
+            bg_color: 0x3DBE6A
+            bg_opa: COVER
+            widgets:
+              - label: {align: CENTER, text: "G", text_font: f_badge, text_color: 0x050506}
+        - label: {x: 434, y: 590, text: "gft", text_font: f_s13, text_color: 0xEDEDED}
+        - label: {x: 560, y: 590, width: 132, text_align: RIGHT, text: "ma 7 dec", text_font: f_s13, text_color: 0xB5B5B5}
+        - obj:
+            x: 400
+            y: 621
+            width: 22
+            height: 22
+            radius: 5
+            bg_color: 0xF08A2E
+            bg_opa: COVER
+            widgets:
+              - label: {align: CENTER, text: "P", text_font: f_badge, text_color: 0x050506}
+        - label: {x: 434, y: 624, text: "pmd + rest", text_font: f_s13, text_color: 0xEDEDED}
+        - label: {x: 560, y: 624, width: 132, text_align: RIGHT, text: "ma 14 dec", text_font: f_s13, text_color: 0xB5B5B5}
+        - obj: {x: 400, y: 655, width: 292, height: 1, bg_color: 0x232326, bg_opa: COVER}
+        - obj: {x: 400, y: 668, width: 22, height: 22, radius: 600, border_width: 2, border_color: 0xEDEDED}
+        - label: {x: 434, y: 671, text: "stroom van net", text_font: f_s13, text_color: 0xEDEDED}
+        - label: {x: 560, y: 671, width: 132, text_align: RIGHT, text: "189 W", text_font: f_s13, text_color: 0xB5B5B5}
+        # tik op de klok = terug naar de bol
+        - obj:
+            x: 0
+            y: 540
+            width: 380
+            height: 180
+            on_click:
+              - lambda: 'if (id(bol_fase) == 2) id(bol_fase) = 5;'
