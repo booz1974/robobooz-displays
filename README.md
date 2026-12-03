@@ -70,8 +70,8 @@ Ontwerp en idee: **Jeroen van Sonsbeek**
 
 - De volgorde in `packages:` bepaalt de volgorde van de pagina's; de bol moet eerst.
 - In de `.h`-bestanden vertaalt ESPHome `id(...)` niet. Daar staat dus wat ESPHome er in een lambda van maakt: een global als `naam->value()`, al het andere als `naam`.
-- In Device Builder zie je alleen `display-test.yaml` (en `display-test-oud.yaml`); de bestanden in `packages/` zijn geen eigen apparaten. Bewerk ze met de File Editor of Samba.
-- Overgestapt van `display-test-bol.yaml`? Verwijder dat bestand uit `/config/esphome/`, anders zijn er drie yaml's met de naam `display-test`.
+- Zet alleen `display-test.yaml` in `/config/esphome/`, niet `display-test-oud.yaml` en niet de oude `display-test-bol.yaml`: die heten ook `display-test`, en dan staat het apparaat twee of drie keer in Device Builder. `display-test-oud.yaml` blijft op GitHub als reserve; zet hem alleen neer als je terug wilt (en haal dan `display-test.yaml` weg).
+- De bestanden in `packages/` en `cpp/` zijn geen eigen apparaten. Bewerk ze met de File Editor of Samba.
 
 ### ESPHome-versie en geheugen
 
