@@ -3,6 +3,20 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.7.0 — 2026-12-03 — favorieten en verbeteringen uit de review.
+#   Muziek: knop 'favorieten' -> tegels met alle favoriete radiozenders en
+#     playlists uit Music Assistant (meest gespeeld eerst, max 60, scrollen),
+#     met hoes. Tik = afspelen op de speler van het muziekscherm (playlist in
+#     willekeurige volgorde), gekozen tegel krijgt een witte rand; nog een
+#     keer tikken = pauze / verder. Hoesjes worden alleen geladen als het
+#     favorietenscherm open is. Lijst na het opstarten en elk half uur.
+#   Hoes: nog maar één download (396 px); Thuis (300) en de bol (72) worden
+#     daar zelf uit verkleind. Eerst 400 ms wachten tot titel, plaatje en
+#     status allemaal binnen zijn; bij een mislukte download nog 2 pogingen.
+#   OTA-wachtwoord (secrets: ota_password_display_test); min_version 2026.11.0.
+#   Minder vaak opnieuw tekenen: lampen en energie wachten 250 ms, P1 hooguit
+#     elke 3 s; puntjes-animaties 10x per seconde; bol rekent niet als het
+#     scherm uit of gepauzeerd is.
 # v0.6.8 — 2026-12-03 — hoes bij radio en reclame (zoals op de andere displays):
 #   radio (media_content_id met 'radio' of TuneIn-logo) zoekt per nummer de
 #   hoes op via iTunes (onthoudt 12 nummers; zolang hij zoekt blijft de vorige
@@ -137,14 +151,19 @@
 # Hardware: overgenomen uit display-test.yaml v0.4.4 (JD9365DA-paneel
 #   CUSTOM 24-bit, GT911 touch, backlight GPIO33 + PWM GPIO26,
 #   wifi via ESP32-C6, P4 rev3.2; geluid ES8311 + NS4150B).
-# secrets.yaml: wifi_ssid, wifi_password, api_key_display_test, ha_url, ma_url.
+# secrets.yaml: wifi_ssid, wifi_password, api_key_display_test, ota_password_display_test,
+#   ha_url, ma_url, ma_api_token.
 # =====================================================================
 
 esphome:
   name: display-test
   friendly_name: Display Test
-  min_version: 2025.7.0
+  min_version: 2026.11.0
   on_boot:
+    - priority: -200
+      then:
+        - delay: 60s
+        - script.execute: fav_fetch
     # na het aanmaken van LVGL: buffers en de snelle flush-functie
     - priority: -100
       then:
@@ -158,7 +177,7 @@ esphome:
               memset(id(bol_opvang), 0, 720 * 720 * 3);
               // pagina's niet laten scrollen: een kleine beweging van de vinger mag geen veeg worden
               for (lv_obj_t *pg : {id(page_bol)->obj, id(page_thuis)->obj, id(page_muziek)->obj, id(page_lampen)->obj,
-                                   id(page_sfeer)->obj, id(page_klimaat)->obj, id(page_tv)->obj, id(page_weer)->obj, id(page_energie)->obj}) {
+                                   id(page_sfeer)->obj, id(page_klimaat)->obj, id(page_tv)->obj, id(page_weer)->obj, id(page_energie)->obj, id(page_fav)->obj}) {
                 lv_obj_remove_flag(pg, LV_OBJ_FLAG_SCROLLABLE);
                 lv_obj_remove_flag(pg, LV_OBJ_FLAG_SCROLL_ELASTIC);
                 lv_obj_remove_flag(pg, LV_OBJ_FLAG_SCROLL_MOMENTUM);
@@ -240,6 +259,7 @@ api:
 
 ota:
   - platform: esphome
+    password: !secret ota_password_display_test
     on_begin:
       then:
         - light.turn_off: display_backlight
@@ -654,6 +674,7 @@ display:
 substitutions:
   ha_url: !secret ha_url   # bv. "http://192.168.1.100:8123" (voor hoesjes via de HA-proxy)
   ma_url: !secret ma_url   # bv. "http://192.168.1.100:8095"
+  ma_token: !secret ma_api_token   # Music Assistant: favorieten ophalen
   # Material Design Icons v7.4.47 (codes gecontroleerd in de css van die versie)
   i_lamp: "\U000F1253"       # lightbulb-group
   i_lamp_uit: "\U000F12CD"   # lightbulb-group-off
@@ -682,6 +703,7 @@ substitutions:
   i_stop: "\U000F04DB"
   i_zonwering: "\U000F00AC"  # blinds
   i_batterij: "\U000F0079"
+  i_ster: "\U000F04CE"       # star (favorieten)
   w_sunny: "\U000F0599"
   w_cloudy: "\U000F0590"
   w_partly: "\U000F0595"
@@ -754,32 +776,74 @@ image:
     on_download_finished:
       - lvgl.image.update: {id: mz_hoes_img, src: hoes_groot}
       - lvgl.widget.show: mz_hoes_img
+      - lambda: |-
+          // zelf verkleinen naar 300x300 (Thuis) en 72x72 (bol): één download in plaats van drie
+          id(hoes_pogingen) = 0;
+          const lv_image_dsc_t *src = id(hoes_groot)->get_lv_image_dsc();
+          if (src == nullptr || src->data == nullptr || src->header.cf != LV_COLOR_FORMAT_RGB565 || src->header.w < 8 || src->header.h < 8) return;
+          static uint16_t *mid = (uint16_t *) heap_caps_malloc(300 * 300 * 2, MALLOC_CAP_SPIRAM);
+          static uint16_t *kl = (uint16_t *) heap_caps_malloc(72 * 72 * 2, MALLOC_CAP_SPIRAM);
+          static lv_image_dsc_t dm, dk;
+          if (mid == nullptr || kl == nullptr) return;
+          const int SW = src->header.w, SH = src->header.h;
+          const int ss = src->header.stride ? src->header.stride / 2 : SW;
+          const uint16_t *sp = (const uint16_t *) src->data;
+          // gemiddelde van het blok bronpixels per doelpixel (geen kartels bij het verkleinen)
+          auto schaal = [&](uint16_t *dst, int D, lv_image_dsc_t &d, lv_obj_t *obj) {
+            for (int y = 0; y < D; y++) {
+              const int y0 = y * SH / D, y1 = std::max(y0 + 1, (y + 1) * SH / D);
+              for (int x = 0; x < D; x++) {
+                const int x0 = x * SW / D, x1 = std::max(x0 + 1, (x + 1) * SW / D);
+                uint32_t r = 0, g = 0, b = 0, n = 0;
+                for (int yy = y0; yy < y1; yy++)
+                  for (int xx = x0; xx < x1; xx++) {
+                    const uint16_t c = sp[yy * ss + xx];
+                    r += c >> 11; g += (c >> 5) & 0x3F; b += c & 0x1F; n++;
+                  }
+                dst[y * D + x] = (uint16_t) (((r / n) << 11) | ((g / n) << 5) | (b / n));
+              }
+            }
+            lv_image_cache_drop(&d);
+            memset(&d, 0, sizeof(d));
+            d.header.magic = LV_IMAGE_HEADER_MAGIC;
+            d.header.cf = LV_COLOR_FORMAT_RGB565;
+            d.header.w = D; d.header.h = D; d.header.stride = D * 2;
+            d.data = (const uint8_t *) dst; d.data_size = D * D * 2;
+            lv_image_set_src(obj, &d);
+            lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_invalidate(obj);
+          };
+          schaal(mid, 300, dm, (lv_obj_t *) id(th_hoes_img));
+          schaal(kl, 72, dk, (lv_obj_t *) id(bol_hoes_img));
     on_error:
-      - lvgl.widget.hide: mz_hoes_img
+      - lambda: 'ESP_LOGW("hoes", "download mislukt (poging %d)", id(hoes_pogingen) + 1);'
+      - script.execute: hoes_opnieuw
+
+  # favorieten: hoesjes één voor één ophalen en daarna in een eigen buffer bewaren
   - platform: online_image
-    id: hoes_mid
+    id: favart_ma
     url: "${ma_url}/favicon.png"
     format: AUTO
     type: RGB565
-    resize: 300x300
+    resize: 208x208
     update_interval: never
+    request_headers:
+      Authorization: "Bearer ${ma_token}"
     on_download_finished:
-      - lvgl.image.update: {id: th_hoes_img, src: hoes_mid}
-      - lvgl.widget.show: th_hoes_img
+      - script.execute: {id: fav_art_done, src: 0}
     on_error:
-      - lvgl.widget.hide: th_hoes_img
+      - script.execute: {id: fav_art_done, src: -1}
   - platform: online_image
-    id: hoes_klein
+    id: favart_ext
     url: "${ma_url}/favicon.png"
     format: AUTO
     type: RGB565
-    resize: 72x72
+    resize: 208x208
     update_interval: never
     on_download_finished:
-      - lvgl.image.update: {id: bol_hoes_img, src: hoes_klein}
-      - lvgl.widget.show: bol_hoes_img
+      - script.execute: {id: fav_art_done, src: 1}
     on_error:
-      - lvgl.widget.hide: bol_hoes_img
+      - script.execute: {id: fav_art_done, src: -1}
 
   # sfeerfoto's: dezelfde als op het oude woonkamer-display (oranje.jpg staat in /config/esphome/display/)
   - platform: file
@@ -891,7 +955,7 @@ font:
     id: i24
     size: 24
     bpp: 4
-    glyphs: &iconen ["${i_lamp}", "${i_lamp_uit}", "${i_tv}", "${i_power}", "${i_vuur}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_terug}", "${i_verder}", "${i_plus}", "${i_min}", "${i_palet}", "${i_noot}", "${i_blad}", "${i_dobbel}", "${i_wolk}", "${i_volume}", "${i_thermo}", "${i_flash}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_zonwering}", "${i_batterij}", "${w_sunny}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
+    glyphs: &iconen ["${i_lamp}", "${i_lamp_uit}", "${i_tv}", "${i_power}", "${i_vuur}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_terug}", "${i_verder}", "${i_plus}", "${i_min}", "${i_palet}", "${i_noot}", "${i_blad}", "${i_dobbel}", "${i_wolk}", "${i_volume}", "${i_thermo}", "${i_flash}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_zonwering}", "${i_batterij}", "${w_sunny}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}", "${i_ster}"]
   - file: "${mdi_font}"
     id: i34
     size: 34
@@ -971,6 +1035,40 @@ globals:
   - id: rad_busy
     type: bool
     initial_value: "false"
+  # favorieten uit Music Assistant (radio + playlists)
+  - id: fav_new            # tijdens ophalen: naam, uri, plaatje, naam, uri, ...
+    type: std::vector<std::string>
+  - id: fav_ok
+    type: bool
+    initial_value: "false"
+  - id: fav_sig            # om te zien of de lijst veranderd is
+    type: std::string
+    initial_value: '""'
+  - id: fav_names
+    type: std::vector<std::string>
+  - id: fav_uris
+    type: std::vector<std::string>
+  - id: fav_urls
+    type: std::vector<std::string>
+  - id: fav_btns
+    type: std::vector<lv_obj_t *>
+  - id: fav_dsc
+    type: std::vector<lv_image_dsc_t *>
+  - id: fav_live_url       # hoes die nu binnenkomt
+    type: std::string
+    initial_value: '""'
+  - id: fav_sel            # gekozen favoriet (uri)
+    type: std::string
+    initial_value: '""'
+  - id: fav_click
+    type: int
+    initial_value: "-1"
+  - id: fav_act            # 1 = pauze/verder, 2 = radio, 3 = playlist
+    type: int
+    initial_value: "0"
+  - id: hoes_pogingen
+    type: int
+    initial_value: "0"
   - id: cl_doel_lok        # doeltemperatuur zoals op het scherm (vóór verzenden)
     type: float
     initial_value: "-1"
@@ -1097,7 +1195,7 @@ sensor:
   - {platform: homeassistant, id: lt_b1, entity_id: light.keuken, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
   - {platform: homeassistant, id: lt_b2, entity_id: light.eettafel, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
   # stroom: P1 (+ van het net, - terug) en zonnepanelen
-  - {platform: homeassistant, id: str_p1, entity_id: sensor.p1_meter_3c39e7240afe_active_power, internal: true, on_value: {script.execute: str_render}}
+  - {platform: homeassistant, id: str_p1, entity_id: sensor.p1_meter_3c39e7240afe_active_power, internal: true, filters: [throttle: 3s], on_value: {script.execute: str_render}}
   - {platform: homeassistant, id: str_pv, entity_id: sensor.dle3a27053_pv_output_actual, internal: true, on_value: {script.execute: str_render}}
   # energie (kosten, opgewekt, vandaag/maand)
   - {platform: homeassistant, id: en_kost_d, entity_id: sensor.energiekosten_vandaag, internal: true, on_value: {script.execute: en_render}}
@@ -1180,7 +1278,10 @@ binary_sensor:
 script:
   # ---- muziek: welke speler, wat speelt er, hoes, volume
   - id: mz_render
+    mode: restart
     then:
+      # titel, artiest, plaatje en status komen los binnen: even wachten, dan één keer tekenen
+      - delay: 400ms
       - lambda: |-
           static const char *naam[3] = {"WOONKAMER TOTAAL", "EETTAFEL", "WOONKAMER"};
           text_sensor::TextSensor *st_s[3] = {id(mz_st0), id(mz_st1), id(mz_st2)};
@@ -1294,24 +1395,15 @@ script:
               lv_obj_add_flag((lv_obj_t *) id(mz_hoes_img), LV_OBJ_FLAG_HIDDEN);
               lv_obj_add_flag((lv_obj_t *) id(bol_hoes_img), LV_OBJ_FLAG_HIDDEN);
             } else {
-              std::string groot = u, mid = u, klein = u;
-              auto maat = [](std::string &t, const char *van, const char *naar) {
-                size_t q = t.find(van);
-                if (q != std::string::npos) t.replace(q, strlen(van), naar);
-              };
+              std::string groot = u;
               if (soort == 1) {                                   // iTunes: grootte zit in de naam
-                maat(groot, "200x200bb", "400x400bb"); maat(mid, "200x200bb", "300x300bb"); maat(klein, "200x200bb", "100x100bb");
-              } else if (soort == 2) {                            // eigen reclamehoes: 300 en 200 bestaan
-                maat(klein, "300x300bb", "200x200bb");
-              } else {
-                maat(klein, "size=512", "size=160");              // Music Assistant: 80/160/256/512
+                size_t q = groot.find("200x200bb");
+                if (q != std::string::npos) groot.replace(q, 9, "400x400bb");
               }
+              // één download; Thuis (300) en bol (72) worden daar zelf uit verkleind
+              id(hoes_pogingen) = 0;
               id(hoes_groot)->set_url(groot);
               id(hoes_groot)->update();
-              id(hoes_mid)->set_url(mid);
-              id(hoes_mid)->update();
-              id(hoes_klein)->set_url(klein);
-              id(hoes_klein)->update();
             }
           }
 
@@ -1365,6 +1457,324 @@ script:
                   id(rad_cache)[id(rad_key)] = "-";                 // iTunes niet bereikbaar: zenderlogo
               - script.execute: mz_render
 
+  # ---- favorieten: radio en playlists uit Music Assistant ophalen (zoals op het oude display)
+  - id: fav_fetch
+    mode: single
+    then:
+      - wait_until:
+          condition:
+            wifi.connected:
+          timeout: 60s
+      - lambda: 'id(fav_new).clear(); id(fav_ok) = true;'
+      - script.execute: {id: fav_get, kind: radio}
+      - script.wait: fav_get
+      - script.execute: {id: fav_get, kind: playlist}
+      - script.wait: fav_get
+      - if:
+          condition:
+            lambda: 'return id(fav_ok) && !id(fav_new).empty();'
+          then:
+            - script.execute: fav_build
+          else:
+            - lambda: 'id(fav_new).clear();'
+
+  - id: fav_get
+    parameters:
+      kind: string
+    then:
+      - http_request.post:
+          url: "${ma_url}/api"
+          request_headers:
+            Content-Type: application/json
+            Authorization: "Bearer ${ma_token}"
+          body: !lambda |-
+            return std::string("{\"message_id\": \"fav_") + kind + "\", \"command\": \"music/" + kind + "s/library_items\", \"args\": {\"favorite\": true, \"order_by\": \"play_count_desc\", \"limit\": 60}}";
+          capture_response: true
+          max_response_buffer_size: 262144
+          on_response:
+            then:
+              - lambda: |-
+                  if (response->status_code != 200) {
+                    ESP_LOGW("fav", "%s: HTTP %d", kind.c_str(), response->status_code);
+                    id(fav_ok) = false;
+                    return;
+                  }
+                  bool arr = false;
+                  for (char c : body) {
+                    if (c == ' ' || c == '\n' || c == '\r' || c == '\t') continue;
+                    arr = (c == '[');
+                    break;
+                  }
+                  JsonDocument filter;
+                  JsonObject ef = arr ? filter.add<JsonObject>() : filter["items"].add<JsonObject>();
+                  ef["name"] = true;
+                  ef["uri"] = true;
+                  ef["item_id"] = true;
+                  ef["image"]["path"] = true;
+                  ef["image"]["proxy_id"] = true;
+                  ef["metadata"]["images"][0]["path"] = true;
+                  ef["metadata"]["images"][0]["proxy_id"] = true;
+                  JsonDocument doc;
+                  if (deserializeJson(doc, body, DeserializationOption::Filter(filter))) {
+                    ESP_LOGW("fav", "%s: JSON-fout", kind.c_str());
+                    id(fav_ok) = false;
+                    return;
+                  }
+                  JsonArray lst = arr ? doc.as<JsonArray>() : doc["items"].as<JsonArray>();
+                  int k = 0;
+                  for (JsonObject it : lst) {
+                    std::string uri = it["uri"] | "";
+                    if (uri.empty()) {
+                      std::string iid = it["item_id"] | "";
+                      if (iid.empty()) continue;
+                      uri = std::string("library://") + kind + "/" + iid;
+                    }
+                    std::string pxid, pth;
+                    JsonObject cands[2] = {it["image"], it["metadata"]["images"][0]};
+                    for (auto &c : cands) {
+                      if (c.isNull()) continue;
+                      std::string px = c["proxy_id"] | "";
+                      std::string pp = c["path"] | "";
+                      if (px.empty() && pp.empty()) continue;
+                      pxid = px; pth = pp;
+                      break;
+                    }
+                    std::string img;
+                    if (!pxid.empty()) img = std::string("${ma_url}/imageproxy/") + pxid + "?size=256&fmt=jpeg";
+                    else if (pth.rfind("http", 0) == 0) img = pth;
+                    id(fav_new).push_back(it["name"] | "");
+                    id(fav_new).push_back(uri);
+                    id(fav_new).push_back(img);
+                    k++;
+                  }
+                  ESP_LOGI("fav", "%s: %d favorieten", kind.c_str(), k);
+          on_error:
+            then:
+              - lambda: 'id(fav_ok) = false;'
+
+  # ---- favorieten: tegels (opnieuw) opbouwen; hoesjes die al binnen zijn blijven bewaard
+  - id: fav_build
+    then:
+      - lambda: |-
+          auto &nw = id(fav_new);
+          std::string sig;
+          for (auto &x : nw) { sig += x; sig += '\x1f'; }
+          if (sig == id(fav_sig)) { nw.clear(); return; }
+          id(fav_sig) = sig;
+          const size_t cnt = std::min<size_t>(nw.size() / 3, 60);
+          // hoesjes die al binnen zijn hergebruiken, de rest vrijgeven
+          std::vector<lv_image_dsc_t *> keep(cnt, nullptr);
+          for (size_t j = 0; j < id(fav_uris).size(); j++) {
+            lv_image_dsc_t *d = id(fav_dsc)[j];
+            if (d == nullptr) continue;
+            bool used = false;
+            for (size_t k = 0; k < cnt; k++)
+              if (keep[k] == nullptr && nw[k * 3 + 1] == id(fav_uris)[j] && nw[k * 3 + 2] == id(fav_urls)[j]) { keep[k] = d; used = true; break; }
+            if (!used) { heap_caps_free((void *) d->data); delete d; }
+          }
+          // alleen tekens die het lettertype heeft (ASCII en Latijn-1)
+          auto clean = [](const std::string &in) -> std::string {
+            std::string o;
+            for (size_t i = 0; i < in.size();) {
+              unsigned char c = in[i];
+              if (c < 0x80) { o += (c >= 0x20) ? (char) c : ' '; i++; continue; }
+              int len = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+              if ((c == 0xC2 || c == 0xC3) && i + 1 < in.size()) o += in.substr(i, 2);
+              i += len;
+            }
+            return o.empty() ? std::string("?") : o;
+          };
+          const lv_font_t *ftxt = lv_obj_get_style_text_font(id(fav_tmpl_txt), LV_PART_MAIN);
+          const lv_font_t *fic = lv_obj_get_style_text_font(id(fav_tmpl_ic), LV_PART_MAIN);
+          lv_obj_t *lijst = id(fav_lijst);
+          lv_obj_clean(lijst);
+          id(fav_names).clear(); id(fav_uris).clear(); id(fav_urls).clear(); id(fav_btns).clear();
+          id(fav_dsc) = keep;
+          for (size_t k = 0; k < cnt; k++) {
+            std::string nm = clean(nw[k * 3]);
+            id(fav_names).push_back(nm);
+            id(fav_uris).push_back(nw[k * 3 + 1]);
+            id(fav_urls).push_back(nw[k * 3 + 2]);
+            lv_obj_t *b = lv_button_create(lijst);
+            lv_obj_set_size(b, 208, 208);
+            lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_add_flag(b, LV_OBJ_FLAG_SCROLL_ON_FOCUS);
+            lv_obj_set_style_radius(b, 22, 0);
+            lv_obj_set_style_pad_all(b, 0, 0);
+            lv_obj_set_style_clip_corner(b, true, 0);
+            lv_obj_set_style_shadow_width(b, 0, 0);
+            lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(b, lv_color_hex(0x141416), 0);
+            lv_obj_set_style_bg_color(b, lv_color_hex(0x2A2A2E), LV_STATE_PRESSED);
+            lv_obj_set_style_border_width(b, 0, 0);
+            lv_obj_set_style_border_width(b, 4, LV_STATE_CHECKED);
+            lv_obj_set_style_border_color(b, lv_color_hex(0xEDEDED), LV_STATE_CHECKED);
+            // 0: hoes, 1: muzieknoot (zolang er geen hoes is), 2: band, 3: naam
+            lv_obj_t *im = lv_image_create(b);
+            lv_obj_center(im);
+            lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_t *ic = lv_label_create(b);
+            lv_obj_set_style_text_font(ic, fic, 0);
+            lv_obj_set_style_text_color(ic, lv_color_hex(0x3A3A3E), 0);
+            lv_label_set_text(ic, "${i_noot}");
+            lv_obj_align(ic, LV_ALIGN_CENTER, 0, -20);
+            if (keep[k] != nullptr) { lv_image_set_src(im, keep[k]); lv_obj_add_flag(ic, LV_OBJ_FLAG_HIDDEN); }
+            else lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_t *band = lv_obj_create(b);
+            lv_obj_set_size(band, 208, 56);
+            lv_obj_align(band, LV_ALIGN_BOTTOM_MID, 0, 0);
+            lv_obj_set_style_radius(band, 0, 0);
+            lv_obj_set_style_border_width(band, 0, 0);
+            lv_obj_set_style_pad_all(band, 0, 0);
+            lv_obj_set_style_bg_color(band, lv_color_hex(0x000000), 0);
+            lv_obj_set_style_bg_opa(band, LV_OPA_60, 0);
+            lv_obj_remove_flag(band, (lv_obj_flag_t) (LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+            lv_obj_t *lb = lv_label_create(b);
+            lv_obj_set_style_text_font(lb, ftxt, 0);
+            lv_obj_set_style_text_color(lb, lv_color_hex(0xEDEDED), 0);
+            lv_obj_set_width(lb, 184);
+            lv_obj_set_height(lb, 40);
+            lv_label_set_long_mode(lb, LV_LABEL_LONG_DOT);
+            lv_label_set_text(lb, nm.c_str());
+            lv_obj_align(lb, LV_ALIGN_BOTTOM_LEFT, 12, -8);
+            lv_obj_add_event_cb(b, [](lv_event_t *e) {
+              id(fav_click) = (int) (intptr_t) lv_event_get_user_data(e);
+              id(fav_tap).execute();
+            }, LV_EVENT_SHORT_CLICKED, (void *) (intptr_t) k);
+            id(fav_btns).push_back(b);
+          }
+          nw.clear();
+          ESP_LOGI("fav", "%u favorieten op het scherm", (unsigned) cnt);
+      - script.execute: fav_mark
+      - script.execute: fav_art_kick
+
+  # ---- favorieten: volgende hoes ophalen (alleen als het favorietenscherm open is:
+  #      een download laat de hoofdlus even stilstaan en dan hapert de bol niet)
+  - id: fav_art_kick
+    then:
+      - lambda: |-
+          if (!id(fav_live_url).empty()) return;
+          if (!id(page_fav)->is_showing() || id(bol_fase) != 2) return;
+          for (size_t i = 0; i < id(fav_btns).size(); i++) {
+            if (id(fav_dsc)[i] != nullptr || id(fav_urls)[i].empty()) continue;
+            const std::string &u = id(fav_urls)[i];
+            id(fav_live_url) = u;
+            if (u.rfind("${ma_url}", 0) == 0) { id(favart_ma)->set_url(u); id(favart_ma)->update(); }
+            else { id(favart_ext)->set_url(u); id(favart_ext)->update(); }
+            return;
+          }
+
+  # ---- favorieten: hoes binnen (src 0/1) of mislukt (-1): kopie in een eigen buffer
+  - id: fav_art_done
+    mode: queued
+    parameters:
+      src: int
+    then:
+      - lambda: |-
+          std::string u = id(fav_live_url);
+          id(fav_live_url) = "";
+          online_image::OnlineImage *img = src == 1 ? id(favart_ext) : id(favart_ma);
+          const lv_image_dsc_t *sd = src >= 0 ? img->get_lv_image_dsc() : nullptr;
+          bool ok = sd != nullptr && sd->data != nullptr && sd->header.cf == LV_COLOR_FORMAT_RGB565 && sd->header.w > 0 && sd->header.h > 0;
+          for (size_t i = 0; i < id(fav_btns).size(); i++) {
+            if (id(fav_dsc)[i] != nullptr || id(fav_urls)[i] != u || u.empty()) continue;
+            if (!ok) { id(fav_urls)[i] = ""; continue; }      // mislukt: muzieknoot laten staan
+            int w = sd->header.w, h = sd->header.h;
+            int st = sd->header.stride ? sd->header.stride : w * 2;
+            uint8_t *buf = (uint8_t *) heap_caps_malloc(w * h * 2, MALLOC_CAP_SPIRAM);
+            if (buf == nullptr) { id(fav_urls)[i] = ""; continue; }
+            for (int y = 0; y < h; y++) memcpy(buf + y * w * 2, sd->data + y * st, w * 2);
+            auto *d = new lv_image_dsc_t();
+            memset(d, 0, sizeof(*d));
+            d->header.magic = LV_IMAGE_HEADER_MAGIC;
+            d->header.cf = LV_COLOR_FORMAT_RGB565;
+            d->header.w = w; d->header.h = h; d->header.stride = w * 2;
+            d->data = buf; d->data_size = w * h * 2;
+            id(fav_dsc)[i] = d;
+            lv_obj_t *b = id(fav_btns)[i];
+            lv_obj_t *im = lv_obj_get_child(b, 0);
+            lv_image_set_src(im, d);
+            lv_obj_remove_flag(im, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(lv_obj_get_child(b, 1), LV_OBJ_FLAG_HIDDEN);
+          }
+          if (src >= 0) img->release();
+      # niet binnen de download-callback van hetzelfde plaatje een nieuwe download starten
+      - delay: 100ms
+      - script.execute: fav_art_kick
+
+  # ---- favorieten: getikt (nog een keer tikken op de gekozen tegel = pauze / verder)
+  - id: fav_tap
+    then:
+      - lambda: |-
+          int i = id(fav_click);
+          id(fav_act) = 0;
+          if (i < 0 || i >= (int) id(fav_uris).size()) return;
+          const std::string &u = id(fav_uris)[i];
+          if (u == id(fav_sel)) { id(fav_act) = 1; return; }
+          id(fav_sel) = u;
+          id(fav_act) = (u.find("://playlist/") != std::string::npos) ? 3 : 2;
+      - script.execute: fav_mark
+      - if:
+          condition:
+            lambda: 'return id(fav_act) == 1;'
+          then:
+            - script.execute: mz_pp
+      - if:
+          condition:
+            lambda: 'return id(fav_act) == 3;'
+          then:
+            # playlists in willekeurige volgorde
+            - homeassistant.action:
+                action: media_player.shuffle_set
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+                    return std::string(e[id(mz_idx)]);
+                  shuffle: "true"
+      - if:
+          condition:
+            lambda: 'return id(fav_act) >= 2;'
+          then:
+            - homeassistant.action:
+                action: music_assistant.play_media
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+                    return std::string(e[id(mz_idx)]);
+                  media_id: !lambda 'return id(fav_sel);'
+                  media_type: !lambda 'return std::string(id(fav_act) == 3 ? "playlist" : "radio");'
+                  enqueue: replace
+
+  # ---- favorieten: gekozen tegel krijgt een witte rand
+  - id: fav_mark
+    then:
+      - lambda: |-
+          static const char *naam[3] = {"woonkamer totaal", "eettafel", "woonkamer"};
+          std::string t = std::string("speelt op: ") + naam[id(mz_idx)];
+          for (size_t i = 0; i < id(fav_btns).size(); i++) {
+            if (id(fav_uris)[i] == id(fav_sel)) {
+              lv_obj_add_state(id(fav_btns)[i], LV_STATE_CHECKED);
+              t = "nu: " + id(fav_names)[i];
+            } else {
+              lv_obj_remove_state(id(fav_btns)[i], LV_STATE_CHECKED);
+            }
+          }
+          lv_label_set_text(id(fav_status), t.c_str());
+
+  # hoes mislukt: nog twee keer proberen (na 3 en 10 s) als het nog dezelfde hoes is
+  - id: hoes_opnieuw
+    mode: restart
+    then:
+      - lambda: 'id(hoes_pogingen) += 1;'
+      - if:
+          condition:
+            lambda: 'return id(hoes_pogingen) <= 2 && !id(mz_url).empty();'
+          then:
+            - delay: !lambda 'return id(hoes_pogingen) == 1 ? 3000 : 10000;'
+            - lambda: 'id(hoes_groot)->update();'
+          else:
+            - lvgl.widget.hide: [mz_hoes_img, th_hoes_img, bol_hoes_img]
+
   - id: mz_volume
     parameters:
       v: float
@@ -1406,7 +1816,9 @@ script:
 
   # ---- lampen
   - id: lt_render
+    mode: restart
     then:
+      - delay: 250ms   # 16 lampen veranderen bij een scène tegelijk: één keer tekenen
       - lambda: |-
           bool on[3] = {id(lt_0).state, id(lt_1).state, id(lt_2).state};
           sensor::Sensor *b_s[3] = {id(lt_b0), id(lt_b1), id(lt_b2)};
@@ -1897,7 +2309,9 @@ script:
 
   # ---- energie: vandaag en deze maand
   - id: en_render
+    mode: restart
     then:
+      - delay: 250ms
       - lambda: |-
           auto fmt = [](float v, const char *f) -> std::string {
             if (std::isnan(v)) return "-";
@@ -1989,6 +2403,7 @@ interval:
       - lambda: |-
           int fase = id(bol_fase);
           if (fase == 2) return;                // LVGL-pagina's: LVGL tekent
+          if (fase == 0 && (id(lvgl_main)->is_paused() || !id(display_backlight).current_values.is_on())) return;   // scherm uit
           if (!id(bol_beeld) || !id(bol_opvang)) return;
 
           // vaste maten uit de mockup
@@ -2296,6 +2711,11 @@ interval:
           id(bol_scherm_us_som) += micros() - t1;
           id(bol_frames) += 1;
 
+  # ---- favorieten elk half uur verversen (eerste keer na het opstarten)
+  - interval: 30min
+    then:
+      - script.execute: fav_fetch
+
   # ---- meetwaarden, klokken en 'terug na', elke seconde
   - interval: 1s
     then:
@@ -2345,7 +2765,7 @@ interval:
             id(bol_fase) = 5;
 
   # ---- thermostaat: bewegende puntjes (rood = stookt, blauw = aan maar stookt niet, grijs = uit)
-  - interval: 50ms
+  - interval: 100ms
     then:
       - lambda: |-
           if (id(bol_fase) != 2) return;
@@ -2358,6 +2778,8 @@ interval:
           vorige_stand = stand; vorige_thuis = thuis;
           const float t = millis() / 1000.0f;
           const uint32_t kleur = stand == 2 ? 0xF0503C : (stand == 1 ? 0x4C8DFF : 0x5A5A5E);
+          static uint32_t kleur_th = 0, kleur_kl = 0;
+          bool nieuwe_kleur = false;
           auto doe = [&](lv_obj_t **p, int n, float w, float h, float sz) {
             for (int k = 0; k < n; k++) {
               const float fase_k = (k * 0.6180339f) - floorf(k * 0.6180339f);   // gelijk verspreid
@@ -2378,7 +2800,7 @@ interval:
                 opa = 0.5f;
               }
               lv_obj_set_pos(p[k], (int32_t) x, (int32_t) y);
-              lv_obj_set_style_bg_color(p[k], lv_color_hex(kleur), 0);
+              if (nieuwe_kleur) lv_obj_set_style_bg_color(p[k], lv_color_hex(kleur), 0);
               lv_obj_set_style_bg_opa(p[k], (lv_opa_t) (opa * 255.0f), 0);
             }
           };
@@ -2414,9 +2836,11 @@ interval:
             }
           }
           if (thuis && !thermo_stil) {
+            nieuwe_kleur = kleur_th != kleur; kleur_th = kleur;
             lv_obj_t *p[14] = {id(th_pt0), id(th_pt1), id(th_pt2), id(th_pt3), id(th_pt4), id(th_pt5), id(th_pt6), id(th_pt7), id(th_pt8), id(th_pt9), id(th_pt10), id(th_pt11), id(th_pt12), id(th_pt13)};
             doe(p, 14, 134.0f, 44.0f, 5.0f);
           } else if (klim && !thermo_stil) {
+            nieuwe_kleur = kleur_kl != kleur; kleur_kl = kleur;
             lv_obj_t *p[28] = {id(kl_pt0), id(kl_pt1), id(kl_pt2), id(kl_pt3), id(kl_pt4), id(kl_pt5), id(kl_pt6), id(kl_pt7), id(kl_pt8), id(kl_pt9), id(kl_pt10), id(kl_pt11), id(kl_pt12), id(kl_pt13), id(kl_pt14), id(kl_pt15), id(kl_pt16), id(kl_pt17), id(kl_pt18), id(kl_pt19), id(kl_pt20), id(kl_pt21), id(kl_pt22), id(kl_pt23), id(kl_pt24), id(kl_pt25), id(kl_pt26), id(kl_pt27)};
             doe(p, 28, 348.0f, 96.0f, 7.0f);
           }
@@ -2507,7 +2931,7 @@ lvgl:
               - label: {id: bol_mz_status, x: 0, y: 12, width: 274, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0x8C8C8C}
               - label: {id: bol_mz_titel, x: 0, y: 32, width: 274, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_klein, text_color: 0xEDEDED}
               - label: {id: bol_mz_artiest, x: 0, y: 58, width: 274, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s14, text_color: 0x8C8C8C}
-              - image: {id: bol_hoes_img, x: 290, y: 12, src: hoes_klein, hidden: true}
+              - image: {id: bol_hoes_img, x: 290, y: 12, src: hoes_groot, hidden: true}
         - label:
             id: lbl_meet
             y: 20
@@ -2565,7 +2989,7 @@ lvgl:
               - obj: {x: -91, y: 91, width: 383, height: 383, radius: 600, border_width: 17, border_color: 0x0B0B0C, clickable: false}
               - obj: {x: -53, y: 129, width: 301, height: 301, radius: 600, border_width: 14, border_color: 0x1E1E21, clickable: false}
               - obj: {x: -15, y: 167, width: 219, height: 219, radius: 600, border_width: 11, border_color: 0x0B0B0C, clickable: false}
-              - image: {id: th_hoes_img, x: 0, y: 0, src: hoes_mid, hidden: true}
+              - image: {id: th_hoes_img, x: 0, y: 0, src: hoes_groot, hidden: true}
               - obj: {x: 0, y: 212, width: 300, height: 88, bg_color: 0x000000, bg_opa: 60%, clickable: false}
               - label: {id: th_status, x: 16, y: 220, width: 268, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
               - label: {id: th_titel, x: 16, y: 240, width: 268, long_mode: DOT, text: "", text_font: f_s18m, text_color: 0xEDEDED}
@@ -3009,7 +3433,27 @@ lvgl:
         - label: {id: mz_kies_lbl, x: 444, y: 496, width: 248, long_mode: WRAP, text: "", text_font: f_s13, text_color: 0x5A5A5E}
         # titel en artiest onder de hoes
         - label: {id: mz_titel, x: 28, y: 520, width: 664, height: 64, long_mode: DOT, text: "", text_font: f_s24m, text_color: 0xEDEDED}
-        - label: {id: mz_artiest, x: 28, y: 592, width: 664, long_mode: DOT, text: "", text_font: f_s18m, text_color: 0xB5B5B5}
+        - label: {id: mz_artiest, x: 28, y: 592, width: 450, long_mode: DOT, text: "", text_font: f_s18m, text_color: 0xB5B5B5}
+        # favorieten (radio en playlists)
+        - button:
+            x: 492
+            y: 620
+            width: 200
+            height: 72
+            radius: 36
+            on_press:
+              - lvgl.page.show: page_fav
+              - lambda: |-
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_fav");
+                  if (id(fav_btns).empty()) id(fav_fetch).execute();
+              - script.execute: fav_mark
+              - delay: 300ms
+              - script.execute: fav_art_kick
+            widgets:
+              - label: {x: 20, align: LEFT_MID, text: "${i_ster}", text_font: i34, text_color: 0xF2C46B}
+              - label: {x: 62, align: LEFT_MID, text: "favorieten", text_font: f_s18m, text_color: 0xEDEDED}
 
     # ======== 3 · Lampen
     - id: page_lampen
@@ -4011,3 +4455,46 @@ lvgl:
               - label: {x: 244, y: 104, width: 176, text_align: CENTER, text: "teruggeleverd", text_font: f_s14, text_color: 0xB5B5B5}
               - label: {id: en_v_water, x: 464, y: 64, width: 176, text_align: CENTER, text: "-", text_font: f_s24m, text_color: 0xEDEDED}
               - label: {x: 464, y: 104, width: 176, text_align: CENTER, text: "water", text_font: f_s14, text_color: 0xB5B5B5}
+
+    # ======== 9 · Favorieten (radio en playlists uit Music Assistant)
+    - id: page_fav
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        - button:
+            x: 16
+            y: 12
+            width: 184
+            height: 72
+            radius: 36
+            ext_click_area: 16
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: |-
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_muziek");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_terug}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 60, align: LEFT_MID, text: "muziek", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 224, y: 34, text: "favorieten", text_font: f_s24m, text_color: 0xEDEDED}
+        - label: {id: fav_status, x: -28, y: 40, align: TOP_RIGHT, width: 250, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+        # sjablonen voor de lettertypes van de tegels (onzichtbaar)
+        - label: {id: fav_tmpl_txt, x: 0, y: 0, text: "", text_font: f_s14, hidden: true}
+        - label: {id: fav_tmpl_ic, x: 0, y: 0, text: "", text_font: i48, hidden: true}
+        # tegels: 3 naast elkaar, scrollen naar beneden
+        - obj:
+            id: fav_lijst
+            x: 28
+            y: 96
+            width: 664
+            height: 612
+            scrollable: true
+            scroll_dir: VER
+            layout:
+              type: FLEX
+              flex_flow: ROW_WRAP
+              pad_row: 20
+              pad_column: 20
+            widgets:
+              - label: {text: "favorieten worden opgehaald...", text_font: f_s14, text_color: 0x8C8C8C}
