@@ -24,6 +24,7 @@
 #     na de paginawissel ook op Thuis (daar zit de hoes = weer naar Muziek).
 #     Nu wordt de aanraking na elke paginawissel genegeerd tot loslaten
 #     (log 'nav'); terugknop groter.
+#   Fix: dubbel icoon (wolk = bewolkt, F0590) uit de iconenlijst.
 #   Fix: LVGL-tekenen aan/uit is een teller; nu precies aan of uit, zodat
 #     LVGL tijdens een overgang echt niets over de animatie heen tekent.
 # v0.5.0 — 2026-12-03 — de schermen: alles voor de WOONKAMER.
@@ -791,13 +792,7 @@ font:
     id: i24
     size: 24
     bpp: 4
-    glyphs: &iconen ["${i_lamp}", "${i_lamp_uit}", "${i_tv}", "${i_power}", "${i_vuur}", "${i_play}",
-                     "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_terug}", "${i_verder}",
-                     "${i_plus}", "${i_min}", "${i_palet}", "${i_noot}", "${i_blad}", "${i_dobbel}",
-                     "${i_wolk}", "${i_volume}", "${i_thermo}", "${i_flash}", "${i_omhoog}", "${i_omlaag}",
-                     "${i_stop}", "${i_zonwering}", "${i_batterij}", "${w_sunny}", "${w_cloudy}", "${w_partly}",
-                     "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}",
-                     "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
+    glyphs: &iconen ["${i_lamp}", "${i_lamp_uit}", "${i_tv}", "${i_power}", "${i_vuur}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_terug}", "${i_verder}", "${i_plus}", "${i_min}", "${i_palet}", "${i_noot}", "${i_blad}", "${i_dobbel}", "${i_wolk}", "${i_volume}", "${i_thermo}", "${i_flash}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_zonwering}", "${i_batterij}", "${w_sunny}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
   - file: "${mdi_font}"
     id: i34
     size: 34
