@@ -6,6 +6,10 @@
 #   slaapkamerpaneel (begonnen als display-test),
 #   voor de slaapkamer van Maartje en Jeroen (licht en sfeer van de slaapkamer;
 #   muziek en klimaat nog van de woonkamer).
+#   Versie 0.31 (03-12-2026): ronde knop ZONWERING op Thuis (bovenaan, in plaats van
+#   LICHT UIT): tik = rolgordijn slaapkamer open/dicht (cover.toggle; tik tijdens het
+#   bewegen = stoppen). Zwart = open, ultramarijn = dicht, vermiljoen = beweegt.
+#   LICHT UIT blijft te vinden onder LICHT (onderbalk) en op 01 Licht (ALLES UIT).
 #   Versie 0.30 (27-11-2026): speler is nu de Nest Mini die van de studio naar de
 #   slaapkamer is verhuisd (media_player.slaapkamer_jeroen_en_maartje_2); de oude zwarte
 #   Home Mini is studio-r in het stereopaar Studio Stereo. input_text.wekker_slaapkamer_speaker
@@ -125,8 +129,8 @@
 #   dan 68 px omlaag. Niet op Nu speelt en niet in de nachtstand.
 # Hoes: entity_picture_local van de speler via HA (online_image, AUTO-formaat);
 #   lukt het downloaden niet, dan blijft de abstracte hoes staan.
-# Thuis: datum, grote klok, LICHT UIT (slaapkamer) en BEDTIJD (rest van het huis uit,
-#   thermostaat 15 °C), weer + regen in één regel, vier tegels:
+# Thuis: datum, grote klok, ZONWERING (rolgordijn open/dicht) en BEDTIJD (rest van het
+#   huis uit, thermostaat 15 °C), weer + regen in één regel, vier tegels:
 #   Licht (aantal aan), Sfeer (laatste keuze), Wekker (tijd of Uit), Weer.
 # Licht: slaapkamer: Alles, Plafond en Ledstrip: schakelaar = aan/uit, balk = helderheid
 #   (slepen en loslaten), ALLES AAN / ALLES UIT.
@@ -169,7 +173,8 @@
 #   scene.slaapkamer_jeroen_maartje_helder / _gedimd / _lezen / _ontspannen /
 #   _nachtlampje / _lentebloesem / _savanne_zonsondergang, media_player.slaapkamer_jeroen_en_maartje_2 (+ entity_picture_local),
 #   sensor.thermo_slaapkamer_jeroen_maartje_temperatuur_3 / _luchtvochtigheid_3,
-#   weather.de_scholekster,
+#   weather.de_scholekster, cover.slaapkamer_jeroen_maartje_zonwering_slaapkamer_maartje_jeroen_rolgordijn_slaapkamer
+#   (knop ZONWERING),
 #   sensor.neerslag_buienradar_regen_data, input_text.weer_uren_display.
 # Wekker in HA: input_datetime.wekker_slaapkamer_tijd,
 #   input_boolean.wekker_slaapkamer_aan / _lampen / _gaat_af,
@@ -561,6 +566,9 @@ substitutions:
   ic_star: "\U000F04CE"
   ic_radio: "\U000F0439"
   ic_list: "\U000F0CB8"
+  ic_shade: "\U000F1A6B"
+  ic_shade_closed: "\U000F1A6C"
+  zonwering: cover.slaapkamer_jeroen_maartje_zonwering_slaapkamer_maartje_jeroen_rolgordijn_slaapkamer
 
 font:
   - file: {type: gfonts, family: Inter Tight, weight: 600}
@@ -653,6 +661,8 @@ font:
       - "${ic_star}"
       - "${ic_radio}"
       - "${ic_list}"
+      - "${ic_shade}"
+      - "${ic_shade_closed}"
   - file: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
     id: f_ic30
     size: 30
@@ -731,6 +741,18 @@ globals:
     initial_value: 'false'
 
 text_sensor:
+  # zonwering slaapkamer: open / closed / opening / closing (knop ZONWERING op Thuis)
+  - platform: homeassistant
+    id: zw_st
+    entity_id: ${zonwering}
+    internal: true
+    on_value:
+      - lambda: |-
+          const std::string &st = x;
+          bool dicht = st == "closed";
+          bool beweegt = st == "opening" || st == "closing";
+          lv_obj_set_style_bg_color(id(zw_btn), lv_color_hex(beweegt ? ${c_red} : (dicht ? ${c_blue} : ${c_inkbg})), 0);
+          lv_label_set_text(id(zw_ic), dicht || st == "closing" ? "${ic_shade_closed}" : "${ic_shade}");
   # sluimert tot (HH:MM, leeg = niet); STOP of wekker UIT maakt hem leeg
   - platform: homeassistant
     id: wk_slt
@@ -2418,8 +2440,10 @@ lvgl:
               - label: {id: h_date, x: 24, y: 22, styles: st_mono12, text: "–"}
               - label: {x: 24, y: 40, styles: st_mono11, text_color: "${c_sub}", text: "SLAAPKAMER"}
               - label: {id: h_ha, x: 120, y: 40, styles: st_mono11, text_color: "${c_redt}", text: "· GEEN VERBINDING MET HA"}
-              # LICHT UIT: de knop die je in de slaapkamer het meest nodig hebt
+              # ZONWERING: rolgordijn slaapkamer open/dicht (tik tijdens bewegen = stop)
+              #   zwart = open, ultramarijn = dicht, vermiljoen = beweegt (zie zw_st)
               - button:
+                  id: zw_btn
                   x: 380
                   y: 20
                   width: 80
@@ -2432,12 +2456,12 @@ lvgl:
                     bg_color: ${c_blue}
                   on_click:
                     - homeassistant.action:
-                        action: light.turn_off
+                        action: cover.toggle
                         data:
-                          entity_id: light.slaapkamer_jeroen_maartje
+                          entity_id: ${zonwering}
                   widgets:
-                    - label: {align: CENTER, y: -9, text: "${ic_power}", text_font: f_ic22}
-                    - label: {align: CENTER, y: 16, styles: st_mono11, text: "LICHT UIT"}
+                    - label: {id: zw_ic, align: CENTER, y: -9, text: "${ic_shade}", text_font: f_ic22}
+                    - label: {align: CENTER, y: 16, styles: st_mono11, text: "ZONWERING"}
               # BEDTIJD: rest van het huis uit en de thermostaat op 15 (script.bedtijd in HA)
               - button:
                   x: 380
