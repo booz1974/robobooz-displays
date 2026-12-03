@@ -3,6 +3,17 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.6.7 — 2026-12-03 — Sfeer: vegen in een tegel = feller (rechts) of dimmer
+#   (links), 300 px = uit tot vol; balk en 'licht 65%' tijdens het vegen, bij
+#   loslaten naar de lampen van die tegel (zoals op het oude display). Tikken
+#   start de scène. Random kleuren en alles uit: alleen tikken.
+#   Bolscherm: 'KOSTEN VANDAAG' als eigen kolom naast STROOM NU (zelfde opbouw).
+# v0.6.6 — 2026-12-03 — lampentegel op Thuis: 40 puntjes in de kleuren van de
+#   lampen die aan zijn (kleur per lamp, 16 lampen; helderheid van de groep),
+#   vrij verspreid met twee groepjes en een paar grote accenten, twee vage
+#   cirkels als gloed; ze ademen en schuiven langzaam (alleen op Thuis).
+#   Alles uit: een paar grijze puntjes. Icoon en gele achtergrond weg;
+#   kort tikken = aan/uit, vasthouden = Lampen (zoals het was).
 # v0.6.5 — 2026-12-03 — bolscherm: naast het wattage van STROOM NU de kosten
 #   van vandaag (sensor.energiekosten_vandaag), bv. '€ 3,29 kosten vandaag'.
 # v0.6.4 — 2026-12-03 — bolscherm: tik op de stroom (linksboven) = direct naar
@@ -112,7 +123,8 @@
 #   sensor.stroomkosten_vandaag/_maand, sensor.gaskosten_vandaag/_maand,
 #   sensor.dle3a27053_generated_energy_today, sensor.zonnepanelen_bespaard_vandaag,
 #   sensor.serverruimte_p1_meter_3c39e7240afe_stroom_import/export_vandaag/_maand,
-#   sensor.serverruimte_watermeter_3c39e72d8f98_water_vandaag.
+#   sensor.serverruimte_watermeter_3c39e72d8f98_water_vandaag,
+#   de losse lampen (rgb_color) van woonkamer, keuken en eettafel (zie 'kleur per lamp').
 # Speaker: in HA script.intercom_zend / intercom_bel kennen ontvanger 'test'.
 # Hardware: overgenomen uit display-test.yaml v0.4.4 (JD9365DA-paneel
 #   CUSTOM 24-bit, GT911 touch, backlight GPIO33 + PWM GPIO26,
@@ -859,7 +871,7 @@ font:
   - file: "gfonts://JetBrains Mono"
     id: f_s30
     size: 30
-    glyphs: "0123456789 W-,°"
+    glyphs: "0123456789 W-,°€"
   - file:
       type: gfonts
       family: JetBrains Mono
@@ -951,9 +963,25 @@ globals:
   - id: regen_tip          # 'droog komende 2 uur' e.d. (ook op Thuis)
     type: std::string
     initial_value: '""'
+  - id: lt_pkleur          # kleur per puntje van de lampentegel (0xRRGGBB)
+    type: std::array<uint32_t, 40>
+  - id: lt_popa            # basis-helderheid per puntje (0..255; 0 = verborgen)
+    type: std::array<uint8_t, 40>
   - id: cl_anim            # 0 = verwarming uit (grijs), 1 = aan, stookt niet (blauw), 2 = stookt (rood)
     type: int
     initial_value: "0"
+  - id: dim_x0             # sfeertegels vegen: startpunt, beginwaarde, nieuwe waarde
+    type: int
+    initial_value: "0"
+  - id: dim_b0
+    type: int
+    initial_value: "0"
+  - id: dim_val
+    type: int
+    initial_value: "0"
+  - id: dim_dragged
+    type: bool
+    initial_value: "false"
   - id: sf_laatst
     type: std::string
     initial_value: '""'
@@ -1089,6 +1117,23 @@ text_sensor:
   - {platform: homeassistant, id: mz_pic0, entity_id: media_player.woonkamer_totaal, attribute: entity_picture, internal: true, on_value: {script.execute: mz_render}}
   - {platform: homeassistant, id: mz_pic1, entity_id: media_player.eettafel, attribute: entity_picture, internal: true, on_value: {script.execute: mz_render}}
   - {platform: homeassistant, id: mz_pic2, entity_id: media_player.yamaha_living_2, attribute: entity_picture, internal: true, on_value: {script.execute: mz_render}}
+  # kleur per lamp (voor de puntjes in de lampentegel); leeg / None = uit
+  - {platform: homeassistant, id: lk0, entity_id: light.keuken_kastje_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk1, entity_id: light.woonkamer_tv_spot_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk2, entity_id: light.woonkamer_kastje, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk3, entity_id: light.hue_essential_spot_1_5, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk4, entity_id: light.woonkamer_bank_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk5, entity_id: light.woonkamer_bank_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk6, entity_id: light.hue_essential_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk7, entity_id: light.hue_essential_spot_1_7, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk8, entity_id: light.woonkamer_tv_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk9, entity_id: light.hue_essential_spot_1_3, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk10, entity_id: light.hue_color_lamp_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk11, entity_id: light.eettafel_spot_5, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk12, entity_id: light.hue_ambiance_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk13, entity_id: light.hue_ambiance_spot_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk14, entity_id: light.hue_ambiance_spot_3, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk15, entity_id: light.keuken_aanrecht, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
   - {platform: homeassistant, id: cl_mode, entity_id: climate.living_room, internal: true, on_value: {script.execute: cl_render}}
   - {platform: homeassistant, id: cl_actie, entity_id: climate.living_room, attribute: hvac_action, internal: true, on_value: {script.execute: cl_render}}
   - {platform: homeassistant, id: cl_preset, entity_id: climate.living_room, attribute: preset_mode, internal: true, on_value: {script.execute: cl_render}}
@@ -1250,12 +1295,48 @@ script:
           int n = (int) on[0] + (int) on[1] + (int) on[2];
           char t[24];
           if (n) snprintf(t, sizeof(t), "%d van 3 aan", n); else snprintf(t, sizeof(t), "alles uit");
-          lv_obj_set_style_bg_color(id(th_lamp), lv_color_hex(n ? 0xF2C46B : 0x141416), 0);
-          lv_obj_set_style_text_color(id(th_lamp_ic), lv_color_hex(n ? 0x050506 : 0xEDEDED), 0);
-          lv_obj_set_style_text_color(id(th_lamp_naam), lv_color_hex(n ? 0x050506 : 0xEDEDED), 0);
-          lv_obj_set_style_text_color(id(th_lamp_lbl), lv_color_hex(n ? 0x3A2C10 : 0xB5B5B5), 0);
-          lv_label_set_text(id(th_lamp_ic), n ? "${i_lamp}" : "${i_lamp_uit}");
           lv_label_set_text(id(th_lamp_lbl), t);
+
+          // ---- puntjes in de lampentegel: kleuren van de lampen die aan zijn
+          {
+            text_sensor::TextSensor *lk[16] = {id(lk0), id(lk1), id(lk2), id(lk3), id(lk4), id(lk5), id(lk6), id(lk7), id(lk8), id(lk9), id(lk10), id(lk11), id(lk12), id(lk13), id(lk14), id(lk15)};
+            uint32_t kl[16]; uint8_t hb[16]; int nk = 0;
+            for (int k = 0; k < 16; k++) {
+              const std::string &v = lk[k]->state;
+              int c[3], ci = 0, cur = -1;
+              for (char ch : v) {
+                if (ch >= '0' && ch <= '9') cur = (cur < 0 ? 0 : cur * 10) + (ch - '0');
+                else if (cur >= 0) { if (ci < 3) c[ci++] = cur; cur = -1; }
+              }
+              if (cur >= 0 && ci < 3) c[ci++] = cur;
+              if (ci < 3) continue;                       // uit of onbekend
+              float b = k >= 12 ? b_s[1]->state : b_s[0]->state;   // keukenlampen: helderheid keuken
+              if (std::isnan(b)) b = 200.0f;
+              kl[nk] = ((uint32_t) std::min(c[0], 255) << 16) | ((uint32_t) std::min(c[1], 255) << 8) | (uint32_t) std::min(c[2], 255);
+              hb[nk] = (uint8_t) b;
+              nk++;
+            }
+            lv_obj_t *lt_pts[40] = {id(th_lp0), id(th_lp1), id(th_lp2), id(th_lp3), id(th_lp4), id(th_lp5), id(th_lp6), id(th_lp7), id(th_lp8), id(th_lp9), id(th_lp10), id(th_lp11), id(th_lp12), id(th_lp13), id(th_lp14), id(th_lp15), id(th_lp16), id(th_lp17), id(th_lp18), id(th_lp19), id(th_lp20), id(th_lp21), id(th_lp22), id(th_lp23), id(th_lp24), id(th_lp25), id(th_lp26), id(th_lp27), id(th_lp28), id(th_lp29), id(th_lp30), id(th_lp31), id(th_lp32), id(th_lp33), id(th_lp34), id(th_lp35), id(th_lp36), id(th_lp37), id(th_lp38), id(th_lp39)};
+            for (int k = 0; k < 40; k++) {
+              float h = sinf(k * 78.233f) * 43758.5453f; h -= floorf(h);   // vaste 'dobbelsteen' per puntje
+              if (nk == 0) {                              // alles uit: een paar grijze puntjes
+                id(lt_pkleur)[k] = 0x5A5A5E;
+                id(lt_popa)[k] = (k % 4 == 0) ? 128 : 0;
+              } else {
+                int j = (k * 7 + (int) (h * 5)) % nk;
+                id(lt_pkleur)[k] = kl[j];
+                id(lt_popa)[k] = (uint8_t) (255.0f * (0.35f + 0.65f * hb[j] / 255.0f) * (0.55f + 0.45f * h));
+              }
+              lv_obj_set_style_bg_color(lt_pts[k], lv_color_hex(id(lt_pkleur)[k]), 0);
+            }
+            // gloed: twee grote vage cirkels in de hoofdkleuren
+            lv_obj_t *gl[2] = {id(th_gloed0), id(th_gloed1)};
+            for (int g = 0; g < 2; g++) {
+              if (nk == 0) { lv_obj_add_flag(gl[g], LV_OBJ_FLAG_HIDDEN); continue; }
+              lv_obj_remove_flag(gl[g], LV_OBJ_FLAG_HIDDEN);
+              lv_obj_set_style_bg_color(gl[g], lv_color_hex(kl[(g * 5) % nk]), 0);
+            }
+          }
           lv_label_set_text(id(th_rij_lamp), t);
 
           lv_obj_t *knop[3] = {id(lt_knop0), id(lt_knop1), id(lt_knop2)};
@@ -1309,6 +1390,84 @@ script:
                 action: light.turn_on
                 data:
                   entity_id: light.woonkamer, light.keuken, light.eettafel
+
+  # ---- sfeer: vegen in een tegel = feller (rechts) / dimmer (links); 300 px = uit tot vol
+  - id: sc_drag
+    parameters:
+      idx: int
+      phase: int    # 0 = aanraken, 1 = slepen, 2 = loslaten
+    then:
+      - lambda: |-
+          if (idx < 0 || idx > 5) return;
+          lv_obj_t *bar[6] = {id(sf_bar0), id(sf_bar1), id(sf_bar2), id(sf_bar3), id(sf_bar4), id(sf_bar5)};
+          lv_obj_t *sub[6] = {id(sf_sub0), id(sf_sub1), id(sf_sub2), id(sf_sub3), id(sf_sub4), id(sf_sub5)};
+          static const char *txt[6] = {"Hue-scène + keuken", "scène", "alle lampen", "scène", "scène", "ontspannen"};
+          if (phase == 2) {                       // loslaten: tegel weer normaal
+            lv_obj_add_flag(bar[idx], LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(sub[idx], txt[idx]);
+            return;
+          }
+          lv_indev_t *in = lv_indev_active();
+          if (in == nullptr) return;
+          lv_point_t p;
+          lv_indev_get_point(in, &p);
+          if (phase == 0) {
+            id(dim_x0) = p.x;
+            id(dim_dragged) = false;
+            // beginwaarde: huidige helderheid (keuken-tegel: keuken, anders woonkamer)
+            float b = idx == 5 ? id(lt_b1).state : id(lt_b0).state;
+            bool on = idx == 5 ? id(lt_1).state : id(lt_0).state;
+            id(dim_b0) = (on && !std::isnan(b)) ? (int) b : 0;
+            id(dim_val) = id(dim_b0);
+            return;
+          }
+          int dx = p.x - id(dim_x0);
+          if (!id(dim_dragged)) {
+            if (abs(dx) < 18) return;             // een klein beetje bewegen is nog gewoon tikken
+            id(dim_dragged) = true;
+            id(dim_x0) = p.x;
+            dx = 0;
+          }
+          int v = id(dim_b0) + dx * 255 / 300;
+          if (v < 0) v = 0;
+          if (v > 255) v = 255;
+          id(dim_val) = v;
+          if (v == 0) {
+            lv_obj_add_flag(bar[idx], LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(sub[idx], "uit");
+          } else {
+            lv_obj_set_width(bar[idx], std::max(6, 324 * v / 255));
+            lv_obj_remove_flag(bar[idx], LV_OBJ_FLAG_HIDDEN);
+            char b[20];
+            snprintf(b, sizeof(b), "licht %d%%", (int) (v / 2.55f + 0.5f));
+            lv_label_set_text(sub[idx], b);
+          }
+
+  # na het loslaten: de lampen van die tegel op de nieuwe helderheid
+  - id: sc_apply
+    parameters:
+      idx: int
+    then:
+      - if:
+          condition:
+            lambda: 'return id(dim_val) <= 0;'
+          then:
+            - homeassistant.action:
+                action: light.turn_off
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[6] = {"light.woonkamer, light.keuken, light.eettafel", "light.woonkamer, light.eettafel",
+                        "light.woonkamer, light.keuken, light.eettafel", "light.woonkamer", "light.woonkamer", "light.keuken"};
+                    return std::string(e[idx < 0 || idx > 5 ? 3 : idx]);
+          else:
+            - homeassistant.action:
+                action: light.turn_on
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[6] = {"light.woonkamer, light.keuken, light.eettafel", "light.woonkamer, light.eettafel",
+                        "light.woonkamer, light.keuken, light.eettafel", "light.woonkamer", "light.woonkamer", "light.keuken"};
+                    return std::string(e[idx < 0 || idx > 5 ? 3 : idx]);
+                  brightness: !lambda 'return to_string(id(dim_val));'
 
   # ---- sfeer
   - id: sf_gekozen
@@ -2077,7 +2236,7 @@ interval:
           static int vorige_stand = -1;
           static bool vorige_thuis = false;
           const int stand = id(cl_anim);
-          if (stand == 0 && vorige_stand == 0 && vorige_thuis == thuis) return;   // grijs: staat stil
+          const bool thermo_stil = stand == 0 && vorige_stand == 0 && vorige_thuis == thuis;   // grijs: staat stil
           vorige_stand = stand; vorige_thuis = thuis;
           const float t = millis() / 1000.0f;
           const uint32_t kleur = stand == 2 ? 0xF0503C : (stand == 1 ? 0x4C8DFF : 0x5A5A5E);
@@ -2106,9 +2265,40 @@ interval:
             }
           };
           if (thuis) {
+            // lampentegel: puntjes ademen en schuiven langzaam rond hun vaste plek
+            static float bx[40], by[40], sz[40], fz[40];
+            static bool klaar = false;
+            lv_obj_t *lp[40] = {id(th_lp0), id(th_lp1), id(th_lp2), id(th_lp3), id(th_lp4), id(th_lp5), id(th_lp6), id(th_lp7), id(th_lp8), id(th_lp9), id(th_lp10), id(th_lp11), id(th_lp12), id(th_lp13), id(th_lp14), id(th_lp15), id(th_lp16), id(th_lp17), id(th_lp18), id(th_lp19), id(th_lp20), id(th_lp21), id(th_lp22), id(th_lp23), id(th_lp24), id(th_lp25), id(th_lp26), id(th_lp27), id(th_lp28), id(th_lp29), id(th_lp30), id(th_lp31), id(th_lp32), id(th_lp33), id(th_lp34), id(th_lp35), id(th_lp36), id(th_lp37), id(th_lp38), id(th_lp39)};
+            if (!klaar) {
+              uint32_t r = 7;
+              auto rnd = [&]() { r = r * 1664525u + 1013904223u; return (r >> 8) / 16777216.0f; };
+              const float cl[2][2] = {{0.25f + rnd() * 0.2f, 0.35f + rnd() * 0.2f}, {0.6f + rnd() * 0.25f, 0.3f + rnd() * 0.3f}};
+              for (int k = 0; k < 40; k++) {
+                float fx, fy;
+                if (k % 3 == 0) { fx = cl[k % 2][0] + (rnd() - 0.5f) * 0.22f; fy = cl[k % 2][1] + (rnd() - 0.5f) * 0.25f; }
+                else { fx = 0.05f + rnd() * 0.9f; fy = 0.06f + powf(rnd(), 1.3f) * 0.8f; }
+                const bool groot = rnd() < 0.08f;
+                sz[k] = groot ? 6.0f + rnd() * 4.0f : 2.0f + rnd() * rnd() * 4.0f;
+                bx[k] = fx * 140.0f; by[k] = fy * 72.0f; fz[k] = rnd() * 6.2831853f;
+                lv_obj_set_size(lp[k], (int32_t) sz[k], (int32_t) sz[k]);
+              }
+              klaar = true;
+            }
+            const float tl = millis() / 1000.0f;
+            for (int k = 0; k < 40; k++) {
+              const uint8_t o = id(lt_popa)[k];
+              if (o == 0) { lv_obj_add_flag(lp[k], LV_OBJ_FLAG_HIDDEN); continue; }
+              lv_obj_remove_flag(lp[k], LV_OBJ_FLAG_HIDDEN);
+              const float x = bx[k] + sinf(tl * 0.35f + fz[k]) * 3.0f - sz[k] / 2.0f;
+              const float y = by[k] + cosf(tl * 0.28f + fz[k] * 1.3f) * 2.0f - sz[k] / 2.0f;
+              lv_obj_set_pos(lp[k], (int32_t) x, (int32_t) y);
+              lv_obj_set_style_bg_opa(lp[k], (lv_opa_t) (o * (0.75f + 0.25f * sinf(tl * 0.9f + fz[k]))), 0);
+            }
+          }
+          if (thuis && !thermo_stil) {
             lv_obj_t *p[14] = {id(th_pt0), id(th_pt1), id(th_pt2), id(th_pt3), id(th_pt4), id(th_pt5), id(th_pt6), id(th_pt7), id(th_pt8), id(th_pt9), id(th_pt10), id(th_pt11), id(th_pt12), id(th_pt13)};
             doe(p, 14, 134.0f, 44.0f, 5.0f);
-          } else {
+          } else if (klim && !thermo_stil) {
             lv_obj_t *p[28] = {id(kl_pt0), id(kl_pt1), id(kl_pt2), id(kl_pt3), id(kl_pt4), id(kl_pt5), id(kl_pt6), id(kl_pt7), id(kl_pt8), id(kl_pt9), id(kl_pt10), id(kl_pt11), id(kl_pt12), id(kl_pt13), id(kl_pt14), id(kl_pt15), id(kl_pt16), id(kl_pt17), id(kl_pt18), id(kl_pt19), id(kl_pt20), id(kl_pt21), id(kl_pt22), id(kl_pt23), id(kl_pt24), id(kl_pt25), id(kl_pt26), id(kl_pt27)};
             doe(p, 28, 348.0f, 96.0f, 7.0f);
           }
@@ -2158,10 +2348,10 @@ lvgl:
         # stroom nu (boven het vierkant van de bol)
         - label: {x: 36, y: 22, text: "STROOM NU", text_font: f_s13, text_color: 0x8C8C8C}
         - label: {id: bol_str_w, x: 36, y: 40, text: "-- W", text_font: f_s30, text_color: 0xEDEDED}
-        - label: {id: bol_str_r, x: 36, y: 84, text: "", text_font: f_s14, text_color: 0x8C8C8C}
-        # kosten van vandaag naast het wattage
-        - label: {id: bol_kost, x: 182, y: 44, text: "", text_font: f_s18m, text_color: 0xEDEDED}
-        - label: {x: 182, y: 66, text: "kosten vandaag", text_font: f_s13, text_color: 0x8C8C8C}
+        - label: {id: bol_str_r, x: 36, y: 80, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+        # kosten van vandaag: tweede kolom, zelfde opbouw als STROOM NU
+        - label: {x: 206, y: 22, text: "KOSTEN VANDAAG", text_font: f_s13, text_color: 0x8C8C8C}
+        - label: {id: bol_kost, x: 206, y: 40, text: "", text_font: f_s30, text_color: 0xEDEDED}
         # thermostaat (rechtsboven, tegenhanger van STROOM NU)
         - label: {x: -36, y: 22, align: TOP_RIGHT, text: "BINNEN", text_font: f_s13, text_color: 0x8C8C8C}
         - label: {id: bol_kl_temp, x: -36, y: 40, align: TOP_RIGHT, text: "--°", text_font: f_s30, text_color: 0xEDEDED}
@@ -2293,7 +2483,56 @@ lvgl:
                   if (in) lv_indev_wait_release(in);
                   ESP_LOGI("nav", "naar page_lampen");
             widgets:
-              - label: {id: th_lamp_ic, x: 16, y: 14, text: "${i_lamp_uit}", text_font: i34, text_color: 0xEDEDED}
+              # gloed + puntjes in de kleuren van de lampen (bovenste deel van de tegel)
+              - obj: {id: th_gloed0, x: -30, y: -40, width: 140, height: 140, radius: 600, bg_color: 0xF08A2E, bg_opa: 10%, clickable: false, hidden: true}
+              - obj: {id: th_gloed1, x: 50, y: -20, width: 120, height: 120, radius: 600, bg_color: 0xF08A2E, bg_opa: 8%, clickable: false, hidden: true}
+              - obj:
+                  x: 3
+                  y: 4
+                  width: 140
+                  height: 74
+                  clickable: false
+                  widgets:
+                    - obj: {id: th_lp0, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp1, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp2, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp3, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp4, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp5, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp6, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp7, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp8, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp9, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp10, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp11, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp12, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp13, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp14, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp15, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp16, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp17, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp18, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp19, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp20, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp21, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp22, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp23, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp24, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp25, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp26, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp27, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp28, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp29, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp30, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp31, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp32, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp33, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp34, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp35, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp36, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp37, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp38, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp39, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
               - label: {id: th_lamp_naam, x: 16, y: 80, text: "lampen", text_font: f_s18m, text_color: 0xEDEDED}
               - label: {id: th_lamp_lbl, x: 16, y: 106, width: 120, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
         - button:
@@ -2839,19 +3078,36 @@ lvgl:
             width: 324
             height: 124
             clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
             pressed:
               bg_opa: 60%
-            on_click:
-              - homeassistant.action:
-                  action: hue.activate_scene
-                  data:
-                    entity_id: scene.woonkamer_woonkamer_eettafel
-                    dynamic: "true"
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.keuken_keuken_totaal
-              - script.execute: {id: sf_gekozen, naam: "woonkamer"}
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: hue.activate_scene
+                        data:
+                          entity_id: scene.woonkamer_woonkamer_eettafel
+                          dynamic: "true"
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.keuken_keuken_totaal
+                    - script.execute: {id: sf_gekozen, naam: "woonkamer"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 0, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 0, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 0}
+              - script.execute: {id: sc_drag, idx: 0, phase: 2}
             widgets:
               - image:
                   src: scimg_woonkamer
@@ -2861,22 +3117,40 @@ lvgl:
                     image_recolor: 0x000000
                     image_recolor_opa: 35%
               - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar0, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
               - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "woonkamer", text_font: f_s18m, text_color: 0xFFFFFE}
-              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "Hue-scène + keuken", text_font: f_s13, text_color: 0xD0D0D0}
+              - label: {id: sf_sub0, x: -16, y: -14, align: BOTTOM_RIGHT, text: "Hue-scène + keuken", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
             x: 368
             y: 96
             width: 324
             height: 124
             clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
             pressed:
               bg_opa: 60%
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.woonkamer_woonkamer_eettafel
-              - script.execute: {id: sf_gekozen, naam: "wk + eettafel"}
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.woonkamer_woonkamer_eettafel
+                    - script.execute: {id: sf_gekozen, naam: "wk + eettafel"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 1, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 1, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 1}
+              - script.execute: {id: sc_drag, idx: 1, phase: 2}
             widgets:
               - image:
                   src: scimg_wk_eettafel
@@ -2886,24 +3160,42 @@ lvgl:
                     image_recolor: 0x000000
                     image_recolor_opa: 35%
               - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar1, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
               - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "wk + eettafel", text_font: f_s18m, text_color: 0xFFFFFE}
-              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
+              - label: {id: sf_sub1, x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
             x: 28
             y: 236
             width: 324
             height: 124
             clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
             pressed:
               bg_opa: 60%
-            on_click:
-              - homeassistant.action:
-                  action: light.turn_on
-                  data:
-                    entity_id: "light.woonkamer, light.keuken, light.eettafel"
-                  data_template:
-                    rgb_color: "{{ [255, 100, 0] }}"
-              - script.execute: {id: sf_gekozen, naam: "oranje"}
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: light.turn_on
+                        data:
+                          entity_id: "light.woonkamer, light.keuken, light.eettafel"
+                        data_template:
+                          rgb_color: "{{ [255, 100, 0] }}"
+                    - script.execute: {id: sf_gekozen, naam: "oranje"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 2, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 2, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 2}
+              - script.execute: {id: sc_drag, idx: 2, phase: 2}
             widgets:
               - image:
                   src: scimg_oranje
@@ -2913,22 +3205,40 @@ lvgl:
                     image_recolor: 0x000000
                     image_recolor_opa: 35%
               - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar2, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
               - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "oranje", text_font: f_s18m, text_color: 0xFFFFFE}
-              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "alle lampen", text_font: f_s13, text_color: 0xD0D0D0}
+              - label: {id: sf_sub2, x: -16, y: -14, align: BOTTOM_RIGHT, text: "alle lampen", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
             x: 368
             y: 236
             width: 324
             height: 124
             clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
             pressed:
               bg_opa: 60%
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.woonkamer_tafel
-              - script.execute: {id: sf_gekozen, naam: "tafel"}
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.woonkamer_tafel
+                    - script.execute: {id: sf_gekozen, naam: "tafel"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 3, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 3, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 3}
+              - script.execute: {id: sc_drag, idx: 3, phase: 2}
             widgets:
               - image:
                   src: scimg_tafel
@@ -2938,22 +3248,40 @@ lvgl:
                     image_recolor: 0x000000
                     image_recolor_opa: 35%
               - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar3, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
               - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "tafel", text_font: f_s18m, text_color: 0xFFFFFE}
-              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
+              - label: {id: sf_sub3, x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
             x: 28
             y: 376
             width: 324
             height: 124
             clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
             pressed:
               bg_opa: 60%
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.woonkamer_concentreren
-              - script.execute: {id: sf_gekozen, naam: "concentreren"}
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.woonkamer_concentreren
+                    - script.execute: {id: sf_gekozen, naam: "concentreren"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 4, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 4, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 4}
+              - script.execute: {id: sc_drag, idx: 4, phase: 2}
             widgets:
               - image:
                   src: scimg_concentreren
@@ -2963,22 +3291,40 @@ lvgl:
                     image_recolor: 0x000000
                     image_recolor_opa: 35%
               - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar4, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
               - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "concentreren", text_font: f_s18m, text_color: 0xFFFFFE}
-              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
+              - label: {id: sf_sub4, x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
             x: 368
             y: 376
             width: 324
             height: 124
             clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
             pressed:
               bg_opa: 60%
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.keuken_ontspannen
-              - script.execute: {id: sf_gekozen, naam: "keuken"}
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.keuken_ontspannen
+                    - script.execute: {id: sf_gekozen, naam: "keuken"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 5, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 5, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 5}
+              - script.execute: {id: sc_drag, idx: 5, phase: 2}
             widgets:
               - image:
                   src: scimg_keuken
@@ -2988,8 +3334,9 @@ lvgl:
                     image_recolor: 0x000000
                     image_recolor_opa: 35%
               - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar5, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
               - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "keuken", text_font: f_s18m, text_color: 0xFFFFFE}
-              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "ontspannen", text_font: f_s13, text_color: 0xD0D0D0}
+              - label: {id: sf_sub5, x: -16, y: -14, align: BOTTOM_RIGHT, text: "ontspannen", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
             x: 28
             y: 516
