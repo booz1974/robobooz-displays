@@ -3,6 +3,11 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.6.1 — 2026-12-03 — thermostaat op het bolscherm: rechtsboven 'BINNEN'
+#   met de temperatuur en 'doel 16,0° · stookt' (kleurt zacht mee), en een
+#   maantje in een schuine baan om de bol: rood met staartje = stookt (draait
+#   sneller), blauw = aan maar stookt niet, grijs = uit (kruipt); achter de
+#   bol vaag. Meetregel (als hij aan staat) nu bovenin het midden.
 # v0.6.0 — 2026-12-03 — speaker, afval, stroom, weer, zonwering en een
 #   nieuwe indeling van Thuis met grotere knoppen.
 #   Speaker van het bord terug (ES8311 + NS4150B, Sendspin-speler voor
@@ -1249,6 +1254,10 @@ script:
           lv_label_set_text(id(th_kl_temp), c.c_str());
           std::string t = "doel " + d + "\n" + (stookt ? "stookt" : (aan ? "op temp." : "uit"));
           lv_label_set_text(id(th_kl_txt), t.c_str());
+          lv_label_set_text(id(bol_kl_temp), c.c_str());
+          std::string bt = "doel " + d + " · " + (stookt ? "stookt" : (aan ? "stookt niet" : "verwarming uit"));
+          lv_label_set_text(id(bol_kl_txt), bt.c_str());
+          lv_obj_set_style_text_color(id(bol_kl_txt), lv_color_hex(stookt ? 0xD0705F : (aan ? 0x7F9BD8 : 0x8C8C8C)), 0);
           lv_label_set_text(id(kl_temp), c.c_str());
           lv_label_set_text(id(kl_status), wat);
           lv_label_set_text(id(kl_doel), d.c_str());
@@ -1601,7 +1610,7 @@ interval:
           static int nvlek = -1;
           if (d == nullptr) {
             d = (uint8_t *) heap_caps_malloc(W * H * 3, MALLOC_CAP_SPIRAM);
-            vlek = (uint32_t *) malloc(MAXN * 5 * sizeof(uint32_t));
+            vlek = (uint32_t *) malloc((MAXN * 5 + 400) * sizeof(uint32_t));
             if (d == nullptr || vlek == nullptr) { ESP_LOGE("bol", "geheugen bol MISLUKT"); return; }
           }
 
@@ -1835,6 +1844,42 @@ interval:
             }
             #undef ZETC
           }
+          // ---- thermostaat-maantje: schuine baan om de bol
+          //   rood + staartje = stookt (sneller), blauw = aan maar stookt niet, grijs = uit (kruipt)
+          {
+            static float maan = 0.0f;
+            const int stand = id(cl_anim);
+            maan += (stand == 2 ? 0.9f : (stand == 1 ? 0.45f : 0.12f)) * dt;
+            if (maan > 6.2831853f) maan -= 6.2831853f;
+            uint8_t mr, mg, mb;
+            if (stand == 2) { mr = 0xF0; mg = 0x50; mb = 0x3C; }
+            else if (stand == 1) { mr = 0x4C; mg = 0x8D; mb = 0xFF; }
+            else { mr = 0x7A; mg = 0x7A; mb = 0x7E; }
+            auto zetk = [&](int x, int y, float f) {
+              int lx = x - X0, ly = y - Y0;
+              if (lx < 0 || ly < 0 || lx >= W || ly >= H || f <= 0.0f) return;
+              const uint32_t off = (uint32_t) (ly * W + lx) * 3;
+              uint8_t *q = d + off;
+              const uint8_t b = (uint8_t) (mb * f), g = (uint8_t) (mg * f), r = (uint8_t) (mr * f);
+              const int oud = q[0] + q[1] + q[2];
+              if (oud < b + g + r) { if (oud == 0) vlek[nvlek++] = off; q[0] = b; q[1] = g; q[2] = r; }
+            };
+            const int staart = stand == 2 ? 6 : 0;
+            for (int j = staart; j >= 0; j--) {
+              const float a = maan - j * 0.06f;
+              const float z = sinf(a);                          // > 0 = voor de bol
+              const float x = CX + cosf(a) * 232.0f;
+              const float y = CY - 18.0f + z * 62.0f;
+              const bool achter_bol = z < 0.0f && fabsf(x - CX) < R * 0.92f;
+              float f = z >= 0.0f ? 1.0f : (achter_bol ? 0.12f : 0.4f);
+              if (j > 0) f *= 0.55f * (1.0f - j / 7.0f);
+              const int rad = j == 0 ? 3 : 1;
+              for (int dy = -rad; dy <= rad; dy++)
+                for (int dx = -rad; dx <= rad; dx++)
+                  if (dx * dx + dy * dy <= rad * rad + 1) zetk((int) x + dx, (int) y + dy, f);
+            }
+          }
+
           uint32_t t1 = micros();
           if (!id(lvgl_main)->is_paused())
             static_cast<display::Display *>(id(my_display))
@@ -1983,6 +2028,10 @@ lvgl:
         - label: {x: 36, y: 22, text: "STROOM NU", text_font: f_s13, text_color: 0x8C8C8C}
         - label: {id: bol_str_w, x: 36, y: 40, text: "-- W", text_font: f_s30, text_color: 0xEDEDED}
         - label: {id: bol_str_r, x: 36, y: 80, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+        # thermostaat (rechtsboven, tegenhanger van STROOM NU)
+        - label: {x: -36, y: 22, align: TOP_RIGHT, text: "BINNEN", text_font: f_s13, text_color: 0x8C8C8C}
+        - label: {id: bol_kl_temp, x: -36, y: 40, align: TOP_RIGHT, text: "--°", text_font: f_s30, text_color: 0xEDEDED}
+        - label: {id: bol_kl_txt, x: -36, y: 80, align: TOP_RIGHT, width: 280, text_align: RIGHT, text: "", text_font: f_s14, text_color: 0x8C8C8C}
         - label:
             id: lbl_tijd
             x: 54
@@ -2019,10 +2068,9 @@ lvgl:
               - image: {id: bol_hoes_img, x: 290, y: 12, src: hoes_klein, hidden: true}
         - label:
             id: lbl_meet
-            x: -24
             y: 20
-            align: TOP_RIGHT
-            text_align: RIGHT
+            align: TOP_MID
+            text_align: CENTER
             text: ""
             text_font: f_s13
             text_color: 0x5A8F5A
