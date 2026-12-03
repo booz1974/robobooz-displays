@@ -1,0 +1,475 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - Thuis
+# Het hoofdscherm: hoes, tegels, afvalrooster, klok, kaarten; plus de bewegende puntjes (Thuis en Klimaat).
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+sensor:
+  # afval: dagen tot ophalen
+  - {platform: homeassistant, id: af_pa, entity_id: sensor.afvalinfo_home_papier, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_gf, entity_id: sensor.afvalinfo_home_gft, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_pb, entity_id: sensor.afvalinfo_home_pbd, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_re, entity_id: sensor.afvalinfo_home_restafval, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+
+script:
+  # ---- afval: vandaag / morgen / 'ma 7 dec'
+  - id: afval_render
+    then:
+      - lambda: |-
+          static const char *dag[] = {"zo", "ma", "di", "wo", "do", "vr", "za"};
+          static const char *mnd[] = {"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"};
+          auto wanneer = [&](float d) -> std::string {
+            if (std::isnan(d)) return "-";
+            int n = (int) lroundf(d);
+            if (n <= 0) return "vandaag";
+            if (n == 1) return "morgen";
+            auto t = id(system_time).now();
+            if (!t.is_valid()) { char b[16]; snprintf(b, sizeof(b), "over %d dagen", n); return b; }
+            ESPTime x = ESPTime::from_epoch_local(t.timestamp + (time_t) n * 86400);
+            char b[20]; snprintf(b, sizeof(b), "%s %d %s", dag[x.day_of_week - 1], x.day_of_month, mnd[x.month - 1]);
+            return b;
+          };
+          auto zet = [&](lv_obj_t *lbl, float d) {
+            std::string s = wanneer(d);
+            lv_label_set_text(lbl, s.c_str());
+            bool binnenkort = !std::isnan(d) && d < 1.5f;
+            lv_obj_set_style_text_color(lbl, lv_color_hex(binnenkort ? 0xEDEDED : 0xB5B5B5), 0);
+            lv_obj_set_style_text_font(lbl, binnenkort ? id(f_s13b) : id(f_s13), 0);
+          };
+          zet(id(th_af0), id(af_pa).state);
+          zet(id(th_af1), id(af_gf).state);
+          float pb = id(af_pb).state, re = id(af_re).state;
+          const char *naam = "pmd + rest", *letter = "P";
+          float d = pb;
+          if (!std::isnan(pb) && !std::isnan(re) && lroundf(pb) != lroundf(re)) {
+            if (re < pb) { naam = "restafval"; letter = "R"; d = re; } else { naam = "pmd"; }
+          } else if (std::isnan(pb)) { naam = "restafval"; letter = "R"; d = re; }
+          lv_label_set_text(id(th_af2_naam), naam);
+          lv_label_set_text(id(th_af2_let), letter);
+          zet(id(th_af2), d);
+
+interval:
+  # ---- thermostaat: bewegende puntjes (rood = stookt, blauw = aan maar stookt niet, grijs = uit)
+  - interval: 100ms
+    then:
+      - lambda: |-
+          if (id(bol_fase) != 2) return;
+          bool thuis = id(page_thuis)->is_showing(), klim = id(page_klimaat)->is_showing();
+          if (!thuis && !klim) return;
+          static int vorige_stand = -1;
+          static bool vorige_thuis = false;
+          const int stand = id(cl_anim);
+          const bool thermo_stil = stand == 0 && vorige_stand == 0 && vorige_thuis == thuis;   // grijs: staat stil
+          vorige_stand = stand; vorige_thuis = thuis;
+          const float t = millis() / 1000.0f;
+          const uint32_t kleur = stand == 2 ? 0xF0503C : (stand == 1 ? 0x4C8DFF : 0x5A5A5E);
+          static uint32_t kleur_th = 0, kleur_kl = 0;
+          bool nieuwe_kleur = false;
+          auto doe = [&](lv_obj_t **p, int n, float w, float h, float sz) {
+            for (int k = 0; k < n; k++) {
+              const float fase_k = (k * 0.6180339f) - floorf(k * 0.6180339f);   // gelijk verspreid
+              const float bx = 4.0f + fase_k * (w - 8.0f - sz);
+              float x = bx, y, opa;
+              if (stand == 2) {               // stijgen als warmte, onderin fel, bovenin weg
+                float u = t * (0.35f + 0.25f * fase_k) + fase_k;
+                u -= floorf(u);
+                y = (h - sz) * (1.0f - u);
+                x = bx + sinf(t * 2.0f + k) * 3.0f;
+                opa = 0.25f + 0.75f * (1.0f - u);
+              } else if (stand == 1) {        // rustig zweven
+                y = (h - sz) * (0.5f + 0.35f * sinf(t * 0.6f + k * 1.7f));
+                x = bx + sinf(t * 0.4f + k) * 4.0f;
+                opa = 0.45f + 0.35f * sinf(t * 0.8f + k);
+              } else {                        // uit: stil, vaag
+                y = (h - sz) * (0.5f + 0.3f * sinf(k * 1.7f));
+                opa = 0.5f;
+              }
+              lv_obj_set_pos(p[k], (int32_t) x, (int32_t) y);
+              if (nieuwe_kleur) lv_obj_set_style_bg_color(p[k], lv_color_hex(kleur), 0);
+              lv_obj_set_style_bg_opa(p[k], (lv_opa_t) (opa * 255.0f), 0);
+            }
+          };
+          if (thuis) {
+            // lampentegel: puntjes ademen en schuiven langzaam rond hun vaste plek
+            static float bx[40], by[40], sz[40], fz[40];
+            static bool klaar = false;
+            lv_obj_t *lp[40] = {id(th_lp0), id(th_lp1), id(th_lp2), id(th_lp3), id(th_lp4), id(th_lp5), id(th_lp6), id(th_lp7), id(th_lp8), id(th_lp9), id(th_lp10), id(th_lp11), id(th_lp12), id(th_lp13), id(th_lp14), id(th_lp15), id(th_lp16), id(th_lp17), id(th_lp18), id(th_lp19), id(th_lp20), id(th_lp21), id(th_lp22), id(th_lp23), id(th_lp24), id(th_lp25), id(th_lp26), id(th_lp27), id(th_lp28), id(th_lp29), id(th_lp30), id(th_lp31), id(th_lp32), id(th_lp33), id(th_lp34), id(th_lp35), id(th_lp36), id(th_lp37), id(th_lp38), id(th_lp39)};
+            if (!klaar) {
+              uint32_t r = 7;
+              auto rnd = [&]() { r = r * 1664525u + 1013904223u; return (r >> 8) / 16777216.0f; };
+              const float cl[2][2] = {{0.25f + rnd() * 0.2f, 0.35f + rnd() * 0.2f}, {0.6f + rnd() * 0.25f, 0.3f + rnd() * 0.3f}};
+              for (int k = 0; k < 40; k++) {
+                float fx, fy;
+                if (k % 3 == 0) { fx = cl[k % 2][0] + (rnd() - 0.5f) * 0.22f; fy = cl[k % 2][1] + (rnd() - 0.5f) * 0.25f; }
+                else { fx = 0.05f + rnd() * 0.9f; fy = 0.06f + powf(rnd(), 1.3f) * 0.8f; }
+                const bool groot = rnd() < 0.08f;
+                sz[k] = groot ? 6.0f + rnd() * 4.0f : 2.0f + rnd() * rnd() * 4.0f;
+                bx[k] = fx * 140.0f; by[k] = fy * 72.0f; fz[k] = rnd() * 6.2831853f;
+                lv_obj_set_size(lp[k], (int32_t) sz[k], (int32_t) sz[k]);
+              }
+              klaar = true;
+            }
+            const float tl = millis() / 1000.0f;
+            for (int k = 0; k < 40; k++) {
+              const uint8_t o = id(lt_popa)[k];
+              if (o == 0) { lv_obj_add_flag(lp[k], LV_OBJ_FLAG_HIDDEN); continue; }
+              lv_obj_remove_flag(lp[k], LV_OBJ_FLAG_HIDDEN);
+              const float x = bx[k] + sinf(tl * 0.35f + fz[k]) * 3.0f - sz[k] / 2.0f;
+              const float y = by[k] + cosf(tl * 0.28f + fz[k] * 1.3f) * 2.0f - sz[k] / 2.0f;
+              lv_obj_set_pos(lp[k], (int32_t) x, (int32_t) y);
+              lv_obj_set_style_bg_opa(lp[k], (lv_opa_t) (o * (0.75f + 0.25f * sinf(tl * 0.9f + fz[k]))), 0);
+            }
+          }
+          if (thuis && !thermo_stil) {
+            nieuwe_kleur = kleur_th != kleur; kleur_th = kleur;
+            lv_obj_t *p[14] = {id(th_pt0), id(th_pt1), id(th_pt2), id(th_pt3), id(th_pt4), id(th_pt5), id(th_pt6), id(th_pt7), id(th_pt8), id(th_pt9), id(th_pt10), id(th_pt11), id(th_pt12), id(th_pt13)};
+            doe(p, 14, 134.0f, 44.0f, 5.0f);
+          } else if (klim && !thermo_stil) {
+            nieuwe_kleur = kleur_kl != kleur; kleur_kl = kleur;
+            lv_obj_t *p[28] = {id(kl_pt0), id(kl_pt1), id(kl_pt2), id(kl_pt3), id(kl_pt4), id(kl_pt5), id(kl_pt6), id(kl_pt7), id(kl_pt8), id(kl_pt9), id(kl_pt10), id(kl_pt11), id(kl_pt12), id(kl_pt13), id(kl_pt14), id(kl_pt15), id(kl_pt16), id(kl_pt17), id(kl_pt18), id(kl_pt19), id(kl_pt20), id(kl_pt21), id(kl_pt22), id(kl_pt23), id(kl_pt24), id(kl_pt25), id(kl_pt26), id(kl_pt27)};
+            doe(p, 28, 348.0f, 96.0f, 7.0f);
+          }
+
+lvgl:
+  pages:
+    # ======== 1 · Thuis (woonkamer)
+    - id: page_thuis
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # nu speelt: hoes (tik = muziekscherm)
+        - button:
+            id: th_hoes
+            x: 28
+            y: 28
+            width: 300
+            height: 300
+            clip_corner: true
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_muziek");
+            widgets:
+              - obj: {x: 114, y: -46, width: 228, height: 228, radius: 600, bg_color: 0xC8321F, bg_opa: COVER, clickable: false}
+              - obj: {x: -91, y: 91, width: 383, height: 383, radius: 600, border_width: 17, border_color: 0x0B0B0C, clickable: false}
+              - obj: {x: -53, y: 129, width: 301, height: 301, radius: 600, border_width: 14, border_color: 0x1E1E21, clickable: false}
+              - obj: {x: -15, y: 167, width: 219, height: 219, radius: 600, border_width: 11, border_color: 0x0B0B0C, clickable: false}
+              - image: {id: th_hoes_img, x: 0, y: 0, src: hoes_groot, hidden: true}
+              - obj: {x: 0, y: 212, width: 300, height: 88, bg_color: 0x000000, bg_opa: 60%, clickable: false}
+              - label: {id: th_status, x: 16, y: 220, width: 268, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: th_titel, x: 16, y: 240, width: 268, long_mode: DOT, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_artiest, x: 16, y: 268, width: 268, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        # volume van de speler die getoond wordt
+        - slider:
+            id: th_vol
+            x: 350
+            y: 34
+            width: 4
+            height: 262
+            min_value: 0
+            max_value: 100
+            ext_click_area: 20
+            on_release:
+              - script.execute: {id: mz_volume, v: !lambda 'return x;'}
+        - label: {id: th_vol_lbl, x: 336, y: 308, width: 32, text_align: CENTER, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+
+        # vier tegels: lampen, tv, thermostaat, weer
+        - button:
+            id: th_lamp
+            x: 384
+            y: 28
+            width: 146
+            height: 142
+            on_short_click:
+              - script.execute: lampen_alles
+            on_long_press:
+              - lvgl.page.show: page_lampen
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_lampen");
+            widgets:
+              # gloed + puntjes in de kleuren van de lampen (bovenste deel van de tegel)
+              - obj: {id: th_gloed0, x: -30, y: -40, width: 140, height: 140, radius: 600, bg_color: 0xF08A2E, bg_opa: 10%, clickable: false, hidden: true}
+              - obj: {id: th_gloed1, x: 50, y: -20, width: 120, height: 120, radius: 600, bg_color: 0xF08A2E, bg_opa: 8%, clickable: false, hidden: true}
+              - obj:
+                  x: 3
+                  y: 4
+                  width: 140
+                  height: 74
+                  clickable: false
+                  widgets:
+                    - obj: {id: th_lp0, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp1, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp2, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp3, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp4, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp5, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp6, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp7, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp8, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp9, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp10, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp11, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp12, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp13, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp14, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp15, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp16, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp17, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp18, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp19, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp20, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp21, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp22, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp23, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp24, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp25, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp26, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp27, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp28, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp29, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp30, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp31, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp32, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp33, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp34, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp35, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp36, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp37, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp38, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+                    - obj: {id: th_lp39, x: 0, y: 0, width: 3, height: 3, radius: 600, bg_color: 0x5A5A5E, bg_opa: TRANSP, clickable: false}
+              - label: {id: th_lamp_naam, x: 16, y: 80, text: "lampen", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_lamp_lbl, x: 16, y: 106, width: 120, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        - button:
+            id: th_tv
+            x: 546
+            y: 28
+            width: 146
+            height: 142
+            on_press:
+              - lvgl.page.show: page_tv
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_tv");
+            widgets:
+              - label: {id: th_tv_ic, x: 16, y: 14, text: "${i_tv}", text_font: i34, text_color: 0xEDEDED}
+              # woordmerk van de app als er geen icoon voor is (NLZIET, PRIME, DISNEY+, ...)
+              - label: {id: th_tv_logo, x: 16, y: 22, width: 120, long_mode: CLIP, text: "", text_font: f_s18m, text_color: 0xEDEDED, hidden: true}
+              - label: {id: th_tv_naam, x: 16, y: 80, text: "tv", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_tv_lbl, x: 16, y: 106, width: 120, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        - button:
+            id: th_kl
+            x: 384
+            y: 186
+            width: 146
+            height: 142
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_klimaat");
+            widgets:
+              # bewegende puntjes bovenin (rood stookt, blauw stookt niet, grijs uit)
+              - obj:
+                  x: 6
+                  y: 10
+                  width: 134
+                  height: 44
+                  clickable: false
+                  widgets:
+                    - obj: {id: th_pt0, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt1, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt2, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt3, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt4, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt5, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt6, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt7, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt8, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt9, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt10, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt11, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt12, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt13, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+              - label: {id: th_kl_temp, x: 14, y: 58, text: "--°", text_font: f_s30, text_color: 0xEDEDED}
+              - label: {id: th_kl_txt, x: 16, y: 98, width: 120, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        - button:
+            id: th_wr
+            x: 546
+            y: 186
+            width: 146
+            height: 142
+            on_press:
+              - lvgl.page.show: page_weer
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_weer");
+            widgets:
+              - label: {id: th_wr_ic, x: 16, y: 14, text: "${w_cloudy}", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: th_wr_temp, x: 14, y: 58, text: "--°", text_font: f_s30, text_color: 0xEDEDED}
+              - label: {id: th_wr_txt, x: 16, y: 98, width: 120, height: 34, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+
+        # afvalrooster (linksonder)
+        - obj:
+            x: 28
+            y: 352
+            width: 300
+            height: 50
+            radius: 14
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - obj:
+                  x: 12
+                  align: LEFT_MID
+                  width: 28
+                  height: 28
+                  radius: 7
+                  bg_color: 0x4C8DFF
+                  bg_opa: COVER
+                  widgets:
+                    - label: {align: CENTER, text: "P", text_font: f_badge, text_color: 0x050506}
+              - label: {x: 52, align: LEFT_MID, text: "papier", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_af0, x: -14, align: RIGHT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        - obj:
+            x: 28
+            y: 410
+            width: 300
+            height: 50
+            radius: 14
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - obj:
+                  x: 12
+                  align: LEFT_MID
+                  width: 28
+                  height: 28
+                  radius: 7
+                  bg_color: 0x3DBE6A
+                  bg_opa: COVER
+                  widgets:
+                    - label: {align: CENTER, text: "G", text_font: f_badge, text_color: 0x050506}
+              - label: {x: 52, align: LEFT_MID, text: "gft", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_af1, x: -14, align: RIGHT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        - obj:
+            x: 28
+            y: 468
+            width: 300
+            height: 50
+            radius: 14
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - obj:
+                  x: 12
+                  align: LEFT_MID
+                  width: 28
+                  height: 28
+                  radius: 7
+                  bg_color: 0xF08A2E
+                  bg_opa: COVER
+                  widgets:
+                    - label: {id: th_af2_let, align: CENTER, text: "P", text_font: f_badge, text_color: 0x050506}
+              - label: {id: th_af2_naam, x: 52, align: LEFT_MID, text: "pmd + rest", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_af2, x: -14, align: RIGHT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        # klok (tik = terug naar de bol)
+        - label: {id: th_tijd, x: 26, y: 540, text: "--:--", text_font: f_groot, text_color: 0xEDEDED}
+        - label: {id: th_datum, x: 32, y: 648, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+        - button:
+            x: 0
+            y: 530
+            width: 336
+            height: 190
+            bg_opa: TRANSP
+            pressed:
+              bg_opa: TRANSP
+            on_press:
+              - lambda: |-
+                  if (id(bol_fase) == 2) id(bol_fase) = 5;
+                  ESP_LOGI("nav", "klok: terug naar de bol");
+
+        # grote kaarten rechtsonder: stroom, zonwering, sfeer, lampen
+        - button:
+            x: 350
+            y: 352
+            width: 342
+            height: 72
+            radius: 18
+            on_press:
+              - lvgl.page.show: page_energie
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_energie");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_flash}", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: th_rij_str_naam, x: 64, align: LEFT_MID, text: "stroom", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {x: -12, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
+              - label: {id: th_rij_str, x: -46, align: RIGHT_MID, width: 150, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+        - button:
+            x: 350
+            y: 436
+            width: 342
+            height: 72
+            radius: 18
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_klimaat");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_zonwering}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 64, align: LEFT_MID, text: "zonwering", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_rij_zw, x: -46, align: RIGHT_MID, width: 150, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: -12, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
+        - button:
+            x: 350
+            y: 520
+            width: 342
+            height: 72
+            radius: 18
+            on_press:
+              - lvgl.page.show: page_sfeer
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_sfeer");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_palet}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 64, align: LEFT_MID, text: "sfeer", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_rij_sfeer, x: -46, align: RIGHT_MID, width: 150, text_align: RIGHT, long_mode: DOT, text: "kies", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: -12, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
+        - button:
+            x: 350
+            y: 604
+            width: 342
+            height: 72
+            radius: 18
+            on_press:
+              - lvgl.page.show: page_lampen
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_lampen");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_lamp}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 64, align: LEFT_MID, text: "lampen", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_rij_lamp, x: -46, align: RIGHT_MID, width: 150, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: -12, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}

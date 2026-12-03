@@ -1,0 +1,479 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - P4-hardware
+# Waveshare ESP32-P4-WIFI6-Touch-LCD-4B: chip, wifi (ESP32-C6), scherm, touch, backlight, speaker.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+# Verwacht in het hoofdbestand: lvgl met id lvgl_main (touch en OTA pauzeren LVGL).
+
+# Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (overgenomen uit display-test v0.2.0)
+# Geen components/robobooz_build: die compileroptie (-mauto-litpools) is alleen
+# voor de ESP32-S3 (Xtensa); de P4 (RISC-V) heeft hem niet nodig.
+esp32:
+  variant: esp32p4
+  engineering_sample: false   # chip P4 rev3.2
+  flash_size: 32MB
+  cpu_frequency: 360MHz
+  # opstarten (alle LVGL-pagina's aanmaken) duurt langer dan de standaard 5 s
+  watchdog_timeout: 30s
+  framework:
+    type: esp-idf
+    advanced:
+      enable_idf_experimental_features: true
+      # grotere stapel voor de hoofdtaak (standaard 8 KB): het aanmaken van alle pagina's
+      # in één keer liet hem op de woonkamer overlopen
+      loop_task_stack_size: 16384
+    sdkconfig_options:
+      # gewone malloc/new mag PSRAM gebruiken; kleine allocaties blijven intern
+      CONFIG_SPIRAM_USE_MALLOC: y
+      CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL: "512"
+      CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL: "49152"
+      # https (iTunes-hoesjes e.d.) mag zijn geheugen uit het PSRAM halen
+      CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: y
+      # TLS-buffers alleen vasthouden zolang een verbinding ze nodig heeft
+      CONFIG_MBEDTLS_DYNAMIC_BUFFER: y
+
+psram:
+  speed: 200MHz
+
+preferences:
+  flash_write_interval: 5min
+
+logger:
+  level: INFO
+  hardware_uart: UART0
+
+api:
+  encryption:
+    key: !secret api_key_display_test
+
+ota:
+  - platform: esphome
+    password: !secret ota_password_display_test
+    on_begin:
+      then:
+        - light.turn_off: display_backlight
+        - lvgl.pause:
+
+# ---------- Wifi 6 via ESP32-C6 (SDIO) ----------
+esp32_hosted:
+  variant: ESP32C6
+  reset_pin: GPIO54
+  cmd_pin: GPIO19
+  clk_pin: GPIO18
+  d0_pin: GPIO14
+  d1_pin: GPIO15
+  d2_pin: GPIO16
+  d3_pin: GPIO17
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# (C6-firmware-update weggelaten: staat in display-test.yaml)
+
+# ---------- Voeding ----------
+esp_ldo:
+  - channel: 3        # MIPI DSI PHY
+    voltage: 2.5V
+  - channel: 4        # paneel/SD 3.3V (Waveshare BSP: bsp_enable_ldo_vo4)
+    voltage: passthrough
+
+# ---------- Backlight ----------
+# BL_EN = GPIO33 (boost enable, schakelaar staat in switch: onderaan),
+# BL_PWM = GPIO26 (inverted, bevestigd)
+output:
+  - platform: ledc
+    id: gpio_backlight_pwm
+    pin: GPIO26
+    inverted: true
+    frequency: 5kHz
+
+light:
+  - platform: monochromatic
+    output: gpio_backlight_pwm
+    name: Schermverlichting
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    default_transition_length: 400ms
+
+# ---------- Touch ----------
+i2c:
+  - id: touch_bus
+    sda: GPIO7
+    scl: GPIO8
+    frequency: 400kHz
+
+touchscreen:
+  platform: gt911
+  id: my_touchscreen
+  display: my_display
+  i2c_id: touch_bus
+  on_touch:
+    # scherm gedimd/uit: deze tik alleen om wakker te maken (LVGL negeert hem tot loslaten)
+    - lambda: |-
+          auto &bl = id(display_backlight).current_values;
+          bool slaap = !bl.is_on() || bl.get_brightness() < 0.99f || id(lvgl_main)->is_paused();
+          if (slaap) {
+            lv_indev_t *in = lv_indev_get_next(nullptr);
+            if (in != nullptr) lv_indev_wait_release(in);
+          }
+    # alleen hervatten als LVGL echt gepauzeerd was (hervatten tekent het hele scherm opnieuw)
+    - lambda: 'if (id(lvgl_main)->is_paused()) id(lvgl_main)->set_paused(false, false);'
+    - light.turn_on:
+        id: display_backlight
+        brightness: 100%
+
+
+# ---------- Geluid: ES8311-codec + NS4150B-versterker (v0.4.0) ----------
+# Pinnen volgens de Waveshare-BSP voor dit bord (gelijk aan de 86-Panel):
+#   I2C (gedeeld met touch) GPIO7/8, ES8311 op 0x18;
+#   I2S MCLK GPIO13, BCLK GPIO12, LRCK GPIO10, DOUT (naar ES8311 DSDIN) GPIO9;
+#   versterker aan/uit (PA_CTRL) GPIO53, hoog = aan. Speaker: MX1.25, 8 ohm 2 W.
+#   (ES8311 ASDOUT = GPIO11 en de ES7210-microfoons gebruiken we niet.)
+# Twee ingangen: muziek (Sendspin uit Music Assistant, of een URL uit HA) en
+# aankondigingen (intercom); een mixer zet de muziek zachter tijdens een bericht.
+i2s_audio:
+  - id: i2s_audio_bus
+    i2s_mclk_pin: GPIO13
+    i2s_bclk_pin: GPIO12
+    i2s_lrclk_pin: GPIO10
+
+audio_dac:
+  - platform: es8311
+    id: es8311_dac
+    i2c_id: touch_bus
+    address: 0x18
+    bits_per_sample: 16bit
+    sample_rate: 48000
+    use_mclk: true
+
+speaker:
+  - platform: i2s_audio
+    id: i2s_speaker
+    i2s_audio_id: i2s_audio_bus
+    i2s_dout_pin: GPIO9
+    dac_type: external
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    channel: mono
+    buffer_duration: 100ms
+    audio_dac: es8311_dac
+  - platform: mixer
+    id: spk_mixer
+    output_speaker: i2s_speaker
+    num_channels: 1
+    source_speakers:
+      - id: ann_mixer_input
+        timeout: never
+      - id: media_mixer_input
+        timeout: never
+  - platform: resampler
+    id: media_resampler
+    output_speaker: media_mixer_input
+  - platform: resampler
+    id: ann_resampler
+    output_speaker: ann_mixer_input
+
+# Sendspin: Music Assistant vindt het display zelf als speler (multiroom, in sync)
+sendspin:
+
+media_source:
+  - platform: sendspin
+    id: sendspin_source
+    task_stack_in_psram: true
+  - platform: audio_http
+    id: http_media_source
+  - platform: audio_http
+    id: http_ann_source
+
+media_player:
+  - platform: speaker_source
+    id: display_speler
+    name: Speaker
+    icon: mdi:speaker
+    volume_initial: 100%
+    volume_max: 75%   # 75% van de ES8311 = 0 dB; hoger = overstuurd (tot +32 dB)
+    announcement_volume: 100%
+    media_pipeline:
+      speaker: media_resampler
+      format: FLAC
+      num_channels: 1
+      sources:
+        - sendspin_source
+        - http_media_source
+    announcement_pipeline:
+      speaker: ann_resampler
+      format: FLAC
+      num_channels: 1
+      sources:
+        - http_ann_source
+    on_announcement:
+      - mixer_speaker.apply_ducking:
+          id: media_mixer_input
+          decibel_reduction: 20
+          duration: 0.5s
+    on_state:
+      - if:
+          condition:
+            not:
+              media_player.is_announcing:
+          then:
+            - mixer_speaker.apply_ducking:
+                id: media_mixer_input
+                decibel_reduction: 0
+                duration: 1.0s
+
+
+# ---------- Scherm: JD9365DA "8904ANT" 720x720 ----------
+display:
+  - platform: mipi_dsi
+    id: my_display
+    model: CUSTOM
+    dimensions:
+      width: 720
+      height: 720
+    reset_pin: GPIO27
+    color_order: rgb
+    pixel_mode: 24bit
+    color_depth: 24
+    pclk_frequency: 34.2857143MHz
+    lane_bit_rate: 480Mbps
+    lanes: 2
+    hsync_pulse_width: 24
+    hsync_back_porch: 30
+    hsync_front_porch: 30
+    vsync_pulse_width: 2
+    vsync_back_porch: 16
+    vsync_front_porch: 12
+    update_interval: never
+    auto_clear_enabled: false
+    init_sequence:
+      - [0xE0, 0x00]
+      - [0xE1, 0x93]
+      - [0xE2, 0x65]
+      - [0xE3, 0xF8]
+      - [0x80, 0x01]
+      - [0xE0, 0x01]
+      - [0x00, 0x00]
+      - [0x01, 0x85]
+      - [0x03, 0x00]
+      - [0x04, 0x73]
+      - [0x17, 0x00]
+      - [0x18, 0xBF]
+      - [0x19, 0x00]
+      - [0x1A, 0x00]
+      - [0x1B, 0xBF]
+      - [0x1C, 0x00]
+      - [0x1F, 0x7E]
+      - [0x20, 0x24]
+      - [0x21, 0x24]
+      - [0x22, 0x4E]
+      - [0x24, 0xFE]
+      - [0x37, 0x09]
+      - [0x38, 0x04]
+      - [0x3C, 0x76]
+      - [0x3D, 0xFF]
+      - [0x3E, 0xFF]
+      - [0x3F, 0x7F]
+      - [0x40, 0x04]
+      - [0x41, 0x5A]
+      - [0x44, 0x11]
+      - [0x55, 0x02]
+      - [0x56, 0x01]
+      - [0x57, 0x69]
+      - [0x58, 0x09]
+      - [0x59, 0xEA]
+      - [0x5A, 0x1E]
+      - [0x5B, 0x1E]
+      - [0x5D, 0x78]
+      - [0x5E, 0x64]
+      - [0x5F, 0x54]
+      - [0x60, 0x48]
+      - [0x61, 0x43]
+      - [0x62, 0x35]
+      - [0x63, 0x3A]
+      - [0x64, 0x24]
+      - [0x65, 0x3D]
+      - [0x66, 0x3C]
+      - [0x67, 0x3C]
+      - [0x68, 0x5C]
+      - [0x69, 0x4D]
+      - [0x6A, 0x56]
+      - [0x6B, 0x49]
+      - [0x6C, 0x45]
+      - [0x6D, 0x37]
+      - [0x6E, 0x25]
+      - [0x6F, 0x0F]
+      - [0x70, 0x78]
+      - [0x71, 0x64]
+      - [0x72, 0x54]
+      - [0x73, 0x48]
+      - [0x74, 0x43]
+      - [0x75, 0x35]
+      - [0x76, 0x3A]
+      - [0x77, 0x24]
+      - [0x78, 0x3D]
+      - [0x79, 0x3C]
+      - [0x7A, 0x3C]
+      - [0x7B, 0x5C]
+      - [0x7C, 0x4D]
+      - [0x7D, 0x56]
+      - [0x7E, 0x49]
+      - [0x7F, 0x45]
+      - [0x80, 0x37]
+      - [0x81, 0x25]
+      - [0x82, 0x0F]
+      - [0xE0, 0x02]
+      - [0x00, 0x35]
+      - [0x01, 0x5F]
+      - [0x02, 0x40]
+      - [0x03, 0x42]
+      - [0x04, 0x5F]
+      - [0x05, 0x17]
+      - [0x06, 0x18]
+      - [0x07, 0x5E]
+      - [0x08, 0x48]
+      - [0x09, 0x4A]
+      - [0x0A, 0x44]
+      - [0x0B, 0x46]
+      - [0x0C, 0x5F]
+      - [0x0D, 0x5F]
+      - [0x0E, 0x5F]
+      - [0x0F, 0x5F]
+      - [0x10, 0x5F]
+      - [0x11, 0x5F]
+      - [0x12, 0x5F]
+      - [0x13, 0x5F]
+      - [0x14, 0x5F]
+      - [0x15, 0x5F]
+      - [0x16, 0x35]
+      - [0x17, 0x5F]
+      - [0x18, 0x41]
+      - [0x19, 0x43]
+      - [0x1A, 0x5F]
+      - [0x1B, 0x17]
+      - [0x1C, 0x18]
+      - [0x1D, 0x5E]
+      - [0x1E, 0x49]
+      - [0x1F, 0x4B]
+      - [0x20, 0x45]
+      - [0x21, 0x47]
+      - [0x22, 0x5F]
+      - [0x23, 0x5F]
+      - [0x24, 0x5F]
+      - [0x25, 0x5F]
+      - [0x26, 0x5F]
+      - [0x27, 0x5F]
+      - [0x28, 0x5F]
+      - [0x29, 0x5F]
+      - [0x2A, 0x5F]
+      - [0x2B, 0x5F]
+      - [0x2C, 0x35]
+      - [0x2D, 0x5E]
+      - [0x2E, 0x43]
+      - [0x2F, 0x41]
+      - [0x30, 0x5F]
+      - [0x31, 0x17]
+      - [0x32, 0x18]
+      - [0x33, 0x5F]
+      - [0x34, 0x47]
+      - [0x35, 0x45]
+      - [0x36, 0x4B]
+      - [0x37, 0x49]
+      - [0x38, 0x5F]
+      - [0x39, 0x5F]
+      - [0x3A, 0x5F]
+      - [0x3B, 0x5F]
+      - [0x3C, 0x5F]
+      - [0x3D, 0x5F]
+      - [0x3E, 0x5F]
+      - [0x3F, 0x5F]
+      - [0x40, 0x5F]
+      - [0x41, 0x5F]
+      - [0x42, 0x35]
+      - [0x43, 0x5E]
+      - [0x44, 0x42]
+      - [0x45, 0x40]
+      - [0x46, 0x5F]
+      - [0x47, 0x17]
+      - [0x48, 0x18]
+      - [0x49, 0x5F]
+      - [0x4A, 0x46]
+      - [0x4B, 0x44]
+      - [0x4C, 0x4A]
+      - [0x4D, 0x48]
+      - [0x4E, 0x5F]
+      - [0x4F, 0x5F]
+      - [0x50, 0x5F]
+      - [0x51, 0x5F]
+      - [0x52, 0x5F]
+      - [0x53, 0x5F]
+      - [0x54, 0x5F]
+      - [0x55, 0x5F]
+      - [0x56, 0x5F]
+      - [0x57, 0x5F]
+      - [0x58, 0x40]
+      - [0x59, 0x00]
+      - [0x5A, 0x00]
+      - [0x5B, 0x30]
+      - [0x5C, 0x07]
+      - [0x5D, 0x30]
+      - [0x5E, 0x01]
+      - [0x5F, 0x02]
+      - [0x60, 0x40]
+      - [0x61, 0x01]
+      - [0x62, 0x02]
+      - [0x63, 0x06]
+      - [0x64, 0x68]
+      - [0x65, 0x42]
+      - [0x66, 0xE5]
+      - [0x67, 0x73]
+      - [0x68, 0x0B]
+      - [0x69, 0x06]
+      - [0x6A, 0x68]
+      - [0x6B, 0x08]
+      - [0x6C, 0x00]
+      - [0x6D, 0x08]
+      - [0x6E, 0x08]
+      - [0x6F, 0x08]
+      - [0x70, 0x00]
+      - [0x71, 0x00]
+      - [0x72, 0x06]
+      - [0x73, 0x68]
+      - [0x74, 0x00]
+      - [0x75, 0xF8]
+      - [0x76, 0x00]
+      - [0x77, 0xAA]
+      - [0x78, 0xDF]
+      - [0x79, 0xE1]
+      - [0x7A, 0x06]
+      - [0x7B, 0x00]
+      - [0x7C, 0x00]
+      - [0x7D, 0x03]
+      - [0x7E, 0x7B]
+      - [0x81, 0x20]
+      - [0x83, 0xD6]
+      - [0xE0, 0x00]
+      - [0xE6, 0x02]
+      - [0xE7, 0x02]
+      - [0x11]
+      - delay 120ms
+      - [0x29]
+      - delay 20ms
+
+switch:
+  # BL_EN = GPIO33: boost van de schermverlichting aan (uit display-test v0.2.0)
+  - platform: gpio
+    id: backlight_enable
+    name: "Backlight enable"
+    pin: GPIO33
+    restore_mode: ALWAYS_ON
+  # PA_CTRL = GPIO53: NS4150B-speakerversterker aan (uit display-test v0.4.0)
+  - platform: gpio
+    id: speaker_versterker
+    name: "Speakerversterker"
+    icon: mdi:amplifier
+    pin: GPIO53
+    restore_mode: ALWAYS_ON
+    entity_category: config

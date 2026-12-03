@@ -1,0 +1,300 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - Lampen
+# Lampen woonkamer, keuken, eettafel en de kleuren per lamp (puntjes in de lampentegel op Thuis).
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+globals:
+  - id: lt_pkleur          # kleur per puntje van de lampentegel (0xRRGGBB)
+    type: std::array<uint32_t, 40>
+  - id: lt_popa            # basis-helderheid per puntje (0..255; 0 = verborgen)
+    type: std::array<uint8_t, 40>
+
+sensor:
+  # lampen: helderheid 0-255 (leeg als ze uit zijn)
+  - {platform: homeassistant, id: lt_b0, entity_id: light.woonkamer, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lt_b1, entity_id: light.keuken, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lt_b2, entity_id: light.eettafel, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
+
+text_sensor:
+  # kleur per lamp (voor de puntjes in de lampentegel); leeg / None = uit
+  - {platform: homeassistant, id: lk0, entity_id: light.keuken_kastje_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk1, entity_id: light.woonkamer_tv_spot_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk2, entity_id: light.woonkamer_kastje, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk3, entity_id: light.hue_essential_spot_1_5, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk4, entity_id: light.woonkamer_bank_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk5, entity_id: light.woonkamer_bank_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk6, entity_id: light.hue_essential_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk7, entity_id: light.hue_essential_spot_1_7, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk8, entity_id: light.woonkamer_tv_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk9, entity_id: light.hue_essential_spot_1_3, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk10, entity_id: light.hue_color_lamp_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk11, entity_id: light.eettafel_spot_5, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk12, entity_id: light.hue_ambiance_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk13, entity_id: light.hue_ambiance_spot_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk14, entity_id: light.hue_ambiance_spot_3, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lk15, entity_id: light.keuken_aanrecht, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
+
+binary_sensor:
+  - {platform: homeassistant, id: lt_0, entity_id: light.woonkamer, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lt_1, entity_id: light.keuken, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
+  - {platform: homeassistant, id: lt_2, entity_id: light.eettafel, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
+
+script:
+  # ---- lampen
+  - id: lt_render
+    mode: restart
+    then:
+      - delay: 250ms   # 16 lampen veranderen bij een scène tegelijk: één keer tekenen
+      - lambda: |-
+          bool on[3] = {id(lt_0).state, id(lt_1).state, id(lt_2).state};
+          sensor::Sensor *b_s[3] = {id(lt_b0), id(lt_b1), id(lt_b2)};
+          int n = (int) on[0] + (int) on[1] + (int) on[2];
+          char t[24];
+          if (n) snprintf(t, sizeof(t), "%d van 3 aan", n); else snprintf(t, sizeof(t), "alles uit");
+          lv_label_set_text(id(th_lamp_lbl), t);
+
+          // ---- puntjes in de lampentegel: kleuren van de lampen die aan zijn
+          {
+            text_sensor::TextSensor *lk[16] = {id(lk0), id(lk1), id(lk2), id(lk3), id(lk4), id(lk5), id(lk6), id(lk7), id(lk8), id(lk9), id(lk10), id(lk11), id(lk12), id(lk13), id(lk14), id(lk15)};
+            uint32_t kl[16]; uint8_t hb[16]; int nk = 0;
+            for (int k = 0; k < 16; k++) {
+              const std::string &v = lk[k]->state;
+              int c[3];
+              if (!rb_rgb_lezen(v, c)) continue;          // uit of onbekend (cpp/parsers.h)
+              float b = k >= 12 ? b_s[1]->state : b_s[0]->state;   // keukenlampen: helderheid keuken
+              if (std::isnan(b)) b = 200.0f;
+              kl[nk] = ((uint32_t) std::min(c[0], 255) << 16) | ((uint32_t) std::min(c[1], 255) << 8) | (uint32_t) std::min(c[2], 255);
+              hb[nk] = (uint8_t) b;
+              nk++;
+            }
+            lv_obj_t *lt_pts[40] = {id(th_lp0), id(th_lp1), id(th_lp2), id(th_lp3), id(th_lp4), id(th_lp5), id(th_lp6), id(th_lp7), id(th_lp8), id(th_lp9), id(th_lp10), id(th_lp11), id(th_lp12), id(th_lp13), id(th_lp14), id(th_lp15), id(th_lp16), id(th_lp17), id(th_lp18), id(th_lp19), id(th_lp20), id(th_lp21), id(th_lp22), id(th_lp23), id(th_lp24), id(th_lp25), id(th_lp26), id(th_lp27), id(th_lp28), id(th_lp29), id(th_lp30), id(th_lp31), id(th_lp32), id(th_lp33), id(th_lp34), id(th_lp35), id(th_lp36), id(th_lp37), id(th_lp38), id(th_lp39)};
+            for (int k = 0; k < 40; k++) {
+              float h = sinf(k * 78.233f) * 43758.5453f; h -= floorf(h);   // vaste 'dobbelsteen' per puntje
+              if (nk == 0) {                              // alles uit: een paar grijze puntjes
+                id(lt_pkleur)[k] = 0x5A5A5E;
+                id(lt_popa)[k] = (k % 4 == 0) ? 128 : 0;
+              } else {
+                int j = (k * 7 + (int) (h * 5)) % nk;
+                id(lt_pkleur)[k] = kl[j];
+                id(lt_popa)[k] = (uint8_t) (255.0f * (0.35f + 0.65f * hb[j] / 255.0f) * (0.55f + 0.45f * h));
+              }
+              lv_obj_set_style_bg_color(lt_pts[k], lv_color_hex(id(lt_pkleur)[k]), 0);
+            }
+            // gloed: twee grote vage cirkels in de hoofdkleuren
+            lv_obj_t *gl[2] = {id(th_gloed0), id(th_gloed1)};
+            for (int g = 0; g < 2; g++) {
+              if (nk == 0) { lv_obj_add_flag(gl[g], LV_OBJ_FLAG_HIDDEN); continue; }
+              lv_obj_remove_flag(gl[g], LV_OBJ_FLAG_HIDDEN);
+              lv_obj_set_style_bg_color(gl[g], lv_color_hex(kl[(g * 5) % nk]), 0);
+            }
+          }
+          lv_label_set_text(id(th_rij_lamp), t);
+
+          lv_obj_t *knop[3] = {id(lt_knop0), id(lt_knop1), id(lt_knop2)};
+          lv_obj_t *ic[3] = {id(lt_ic0), id(lt_ic1), id(lt_ic2)};
+          lv_obj_t *st[3] = {id(lt_st0), id(lt_st1), id(lt_st2)};
+          lv_obj_t *sl[3] = {(lv_obj_t *) id(lt_sl0), (lv_obj_t *) id(lt_sl1), (lv_obj_t *) id(lt_sl2)};
+          for (int k = 0; k < 3; k++) {
+            float b = b_s[k]->state;
+            int p = (on[k] && !std::isnan(b)) ? (int) lroundf(b * 100.0f / 255.0f) : 0;
+            lv_obj_set_style_bg_color(knop[k], lv_color_hex(on[k] ? 0xF2C46B : 0x1A1A1D), 0);
+            lv_obj_set_style_text_color(ic[k], lv_color_hex(on[k] ? 0x050506 : 0xEDEDED), 0);
+            lv_label_set_text(ic[k], on[k] ? "${i_lamp}" : "${i_lamp_uit}");
+            char s[24];
+            if (on[k]) snprintf(s, sizeof(s), "aan · %d%%", p); else snprintf(s, sizeof(s), "uit");
+            lv_label_set_text(st[k], s);
+            if (!lv_obj_has_state(sl[k], LV_STATE_PRESSED)) lv_slider_set_value(sl[k], p, LV_ANIM_OFF);
+          }
+
+  - id: lt_dim
+    parameters:
+      ent: string
+      v: float
+    then:
+      - if:
+          condition:
+            lambda: 'return v < 1.0f;'
+          then:
+            - homeassistant.action:
+                action: light.turn_off
+                data:
+                  entity_id: !lambda 'return ent;'
+          else:
+            - homeassistant.action:
+                action: light.turn_on
+                data:
+                  entity_id: !lambda 'return ent;'
+                  brightness_pct: !lambda 'return str_sprintf("%.0f", v);'
+
+  - id: lampen_alles
+    then:
+      - if:
+          condition:
+            lambda: 'return id(lt_0).state || id(lt_1).state || id(lt_2).state;'
+          then:
+            - homeassistant.action:
+                action: light.turn_off
+                data:
+                  entity_id: light.woonkamer, light.keuken, light.eettafel
+          else:
+            - homeassistant.action:
+                action: light.turn_on
+                data:
+                  entity_id: light.woonkamer, light.keuken, light.eettafel
+
+lvgl:
+  pages:
+    # ======== 3 · Lampen
+    - id: page_lampen
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # kopregel
+        - button:
+            x: 16
+            y: 12
+            width: 184
+            height: 72
+            radius: 36
+            ext_click_area: 16
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_terug}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 60, align: LEFT_MID, text: "thuis", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 224, y: 34, text: "lampen", text_font: f_s24m, text_color: 0xEDEDED}
+        - button:
+            x: 520
+            y: 20
+            width: 172
+            height: 52
+            radius: 26
+            on_click: {script.execute: lampen_alles}
+            widgets:
+              - label: {align: CENTER, text: "alles aan/uit", text_font: f_s14, text_color: 0xEDEDED}
+        - obj:
+            x: 28
+            y: 96
+            width: 664
+            height: 180
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 28, y: 28, text: "woonkamer", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: lt_st0, x: 28, y: 66, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+              - button:
+                  id: lt_knop0
+                  x: -24
+                  y: 20
+                  align: TOP_RIGHT
+                  width: 88
+                  height: 88
+                  radius: 600
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: light.toggle
+                        data:
+                          entity_id: light.woonkamer
+                  widgets:
+                    - label: {id: lt_ic0, align: CENTER, text: "${i_lamp_uit}", text_font: i34, text_color: 0xEDEDED}
+              - slider:
+                  id: lt_sl0
+                  x: 36
+                  y: 140
+                  width: 592
+                  height: 4
+                  min_value: 0
+                  max_value: 100
+                  ext_click_area: 24
+                  knob:
+                    pad_all: 8
+                  on_release:
+                    - script.execute: {id: lt_dim, ent: "light.woonkamer", v: !lambda 'return x;'}
+        - obj:
+            x: 28
+            y: 292
+            width: 664
+            height: 180
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 28, y: 28, text: "keuken", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: lt_st1, x: 28, y: 66, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+              - button:
+                  id: lt_knop1
+                  x: -24
+                  y: 20
+                  align: TOP_RIGHT
+                  width: 88
+                  height: 88
+                  radius: 600
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: light.toggle
+                        data:
+                          entity_id: light.keuken
+                  widgets:
+                    - label: {id: lt_ic1, align: CENTER, text: "${i_lamp_uit}", text_font: i34, text_color: 0xEDEDED}
+              - slider:
+                  id: lt_sl1
+                  x: 36
+                  y: 140
+                  width: 592
+                  height: 4
+                  min_value: 0
+                  max_value: 100
+                  ext_click_area: 24
+                  knob:
+                    pad_all: 8
+                  on_release:
+                    - script.execute: {id: lt_dim, ent: "light.keuken", v: !lambda 'return x;'}
+        - obj:
+            x: 28
+            y: 488
+            width: 664
+            height: 180
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 28, y: 28, text: "eettafel", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: lt_st2, x: 28, y: 66, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+              - button:
+                  id: lt_knop2
+                  x: -24
+                  y: 20
+                  align: TOP_RIGHT
+                  width: 88
+                  height: 88
+                  radius: 600
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: light.toggle
+                        data:
+                          entity_id: light.eettafel
+                  widgets:
+                    - label: {id: lt_ic2, align: CENTER, text: "${i_lamp_uit}", text_font: i34, text_color: 0xEDEDED}
+              - slider:
+                  id: lt_sl2
+                  x: 36
+                  y: 140
+                  width: 592
+                  height: 4
+                  min_value: 0
+                  max_value: 100
+                  ext_click_area: 24
+                  knob:
+                    pad_all: 8
+                  on_release:
+                    - script.execute: {id: lt_dim, ent: "light.eettafel", v: !lambda 'return x;'}

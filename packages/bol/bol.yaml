@@ -1,0 +1,280 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - bol
+# De draaiende bol (rustscherm), de overgang en de instellingen ervan in HA.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+globals:
+  - id: bol_fase           # 0 rust, 1 uiteenspatten, 2 LVGL-pagina's, 3 terug, 4 start heen, 5 start terug
+    type: int
+    initial_value: "0"
+  - id: bol_doel           # paginanummer na het uiteenspatten (Thuis of Muziek)
+    type: int
+    initial_value: "1"
+  - id: bol_tx
+    type: int
+    initial_value: "360"
+  - id: bol_ty
+    type: int
+    initial_value: "340"
+  - id: bol_vangen
+    type: bool
+    initial_value: "false"
+  - id: bol_omzet
+    type: uint8_t *
+    initial_value: "nullptr"
+  - id: bol_opvang
+    type: uint8_t *
+    initial_value: "nullptr"
+  - id: bol_beeld
+    type: uint8_t *
+    initial_value: "nullptr"
+  - id: bol_frames
+    type: uint32_t
+    initial_value: "0"
+  - id: bol_scherm_us_som
+    type: uint32_t
+    initial_value: "0"
+  - id: bol_teken_us_som
+    type: uint32_t
+    initial_value: "0"
+  - id: bol_fps
+    type: float
+    initial_value: "0"
+  - id: bol_teken_ms
+    type: float
+    initial_value: "0"
+  - id: bol_scherm_ms
+    type: float
+    initial_value: "0"
+
+number:
+  - platform: template
+    id: n_deeltjes
+    name: "Bol aantal deeltjes"
+    icon: mdi:dots-hexagon
+    min_value: 200
+    max_value: 1500
+    step: 50
+    initial_value: 650
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: n_snelheid
+    name: "Bol draaisnelheid"   # bij 30° of warmer buiten; bij -5° of kouder 1% hiervan
+    icon: mdi:rotate-3d-variant
+    unit_of_measurement: "°/s"
+    min_value: 0
+    max_value: 120
+    step: 1
+    initial_value: 40
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: n_overgang
+    name: "Bol overgang"
+    icon: mdi:motion-play-outline
+    unit_of_measurement: "s"
+    min_value: 0.5
+    max_value: 5
+    step: 0.1
+    initial_value: 2.0
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: n_terug
+    name: "Bol terug na"
+    icon: mdi:timer-sand
+    unit_of_measurement: "s"
+    min_value: 5
+    max_value: 300
+    step: 5
+    initial_value: 30
+    optimistic: true
+    restore_value: true
+    entity_category: config
+
+sensor:
+  - platform: template
+    name: "Bol fps"
+    icon: mdi:animation-play
+    unit_of_measurement: "fps"
+    accuracy_decimals: 1
+    update_interval: 5s
+    lambda: 'return id(bol_fps);'
+  - platform: template
+    name: "Bol tekentijd"
+    icon: mdi:timer-outline
+    unit_of_measurement: "ms"
+    accuracy_decimals: 2
+    update_interval: 5s
+    lambda: 'return id(bol_teken_ms);'
+  - platform: template
+    name: "Bol schermtijd"
+    icon: mdi:timer-outline
+    unit_of_measurement: "ms"
+    accuracy_decimals: 2
+    update_interval: 5s
+    lambda: 'return id(bol_scherm_ms);'
+
+switch:
+  - platform: template
+    id: sw_kleur
+    name: "Bol kleurt mee met stroom"
+    icon: mdi:palette
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+  - platform: template
+    id: sw_meten
+    name: "Bol meetwaarden tonen"
+    icon: mdi:speedometer
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    entity_category: config
+    on_turn_on:
+      - lvgl.widget.show: lbl_meet
+    on_turn_off:
+      - lvgl.widget.hide: lbl_meet
+
+interval:
+  # ---- één beeld: bol in rust, of een overgang (max ~60 per seconde)
+  - interval: 16ms
+    then:
+      - lambda: |-
+          rb_bol_tekenen();   // cpp/bol_teken.h
+
+  # ---- meetwaarden, klokken en 'terug na', elke seconde
+  - interval: 1s
+    then:
+      - lambda: |-
+          static uint32_t vorige = 0;
+          static bool hele_sec_rust = false;
+          uint32_t nu = millis();
+          float sec = vorige ? (nu - vorige) / 1000.0f : 1.0f;
+          vorige = nu;
+          uint32_t f = id(bol_frames);
+          if (id(bol_fase) == 0 && hele_sec_rust) {
+            id(bol_fps) = f / sec;
+            id(bol_scherm_ms) = f ? id(bol_scherm_us_som) / 1000.0f / f : 0.0f;
+            id(bol_teken_ms) = f ? id(bol_teken_us_som) / 1000.0f / f : 0.0f;
+          }
+          id(bol_frames) = 0; id(bol_scherm_us_som) = 0; id(bol_teken_us_som) = 0;
+          hele_sec_rust = id(bol_fase) == 0;
+
+          if (id(sw_meten).state) {
+            char s[96];
+            snprintf(s, sizeof(s), "%.0f fps | %d deeltjes\ntekenen %.1f ms | scherm %.1f ms",
+                     id(bol_fps), (int) id(n_deeltjes).state, id(bol_teken_ms), id(bol_scherm_ms));
+            lv_label_set_text(id(lbl_meet), s);
+          }
+
+          auto t = id(system_time).now();
+          if (t.is_valid()) {
+            static int laatste_min = -1;
+            if (t.minute != laatste_min) {
+              laatste_min = t.minute;
+              static const char *dagen[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
+              static const char *maanden[] = {"januari", "februari", "maart", "april", "mei", "juni", "juli",
+                                              "augustus", "september", "oktober", "november", "december"};
+              std::string hm = t.strftime("%H:%M");
+              lv_label_set_text(id(lbl_tijd), hm.c_str());
+              lv_label_set_text(id(th_tijd), hm.c_str());
+              char dat[40];
+              snprintf(dat, sizeof(dat), "%s %d %s", dagen[t.day_of_week - 1], t.day_of_month, maanden[t.month - 1]);
+              lv_label_set_text(id(th_datum), dat);
+              id(afval_render).execute();      // 'morgen' wordt 'vandaag' na middernacht
+            }
+          }
+
+          // na 'Bol terug na' seconden zonder aanraking terug naar de bol (vanaf elke pagina)
+          if (id(bol_fase) == 2 &&
+              lv_display_get_inactive_time(nullptr) > (uint32_t) (id(n_terug).state * 1000.0f))
+            id(bol_fase) = 5;
+
+lvgl:
+  pages:
+    # ======== 0 · bol (de bol zelf tekent buiten LVGL om in het vierkant 123..597 x 103..577)
+    - id: page_bol
+      bg_color: 0x000000
+      bg_opa: COVER
+      widgets:
+        # stroom nu (boven het vierkant van de bol)
+        - label: {x: 36, y: 22, text: "STROOM NU", text_font: f_s13, text_color: 0x8C8C8C}
+        - label: {id: bol_str_w, x: 36, y: 40, text: "-- W", text_font: f_s30, text_color: 0xEDEDED}
+        - label: {id: bol_str_r, x: 36, y: 80, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+        # kosten van vandaag: tweede kolom, zelfde opbouw als STROOM NU
+        - label: {x: 206, y: 22, text: "KOSTEN VANDAAG", text_font: f_s13, text_color: 0x8C8C8C}
+        - label: {id: bol_kost, x: 206, y: 40, text: "", text_font: f_s30, text_color: 0xEDEDED}
+        # thermostaat (rechtsboven, tegenhanger van STROOM NU)
+        - label: {x: -36, y: 22, align: TOP_RIGHT, text: "BINNEN", text_font: f_s13, text_color: 0x8C8C8C}
+        - label: {id: bol_kl_temp, x: -36, y: 40, align: TOP_RIGHT, text: "--°", text_font: f_s30, text_color: 0xEDEDED}
+        - label: {id: bol_kl_txt, x: -36, y: 80, align: TOP_RIGHT, width: 280, text_align: RIGHT, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+        - label:
+            id: lbl_tijd
+            x: 54
+            y: 604
+            text: "--:--"
+            text_font: f_tijd
+            text_color: 0x8C8C8C
+        # legenda van de kleuren
+        - obj: {x: 56, y: 672, width: 10, height: 10, radius: 600, bg_color: 0xF08A2E, bg_opa: COVER, clickable: false}
+        - label: {x: 74, y: 668, text: "net", text_font: f_s13, text_color: 0xA8A8A8}
+        - obj: {x: 124, y: 672, width: 10, height: 10, radius: 600, bg_color: 0x3DBE6A, bg_opa: COVER, clickable: false}
+        - label: {x: 142, y: 668, text: "zon / terug", text_font: f_s13, text_color: 0xA8A8A8}
+        - label:
+            id: bol_tik
+            x: -54
+            y: -54
+            align: BOTTOM_RIGHT
+            text: "tik om te openen"
+            text_font: f_klein
+            text_color: 0x8C8C8C
+        # muziek in de woonkamer: strook rechtsonder
+        - obj:
+            id: bol_strook
+            x: 330
+            y: 600
+            width: 362
+            height: 96
+            clickable: false
+            hidden: true
+            widgets:
+              - label: {id: bol_mz_status, x: 0, y: 12, width: 274, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - label: {id: bol_mz_titel, x: 0, y: 32, width: 274, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_klein, text_color: 0xEDEDED}
+              - label: {id: bol_mz_artiest, x: 0, y: 58, width: 274, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - image: {id: bol_hoes_img, x: 290, y: 12, src: hoes_groot, hidden: true}
+        - label:
+            id: lbl_meet
+            y: 20
+            align: TOP_MID
+            text_align: CENTER
+            text: ""
+            text_font: f_s13
+            text_color: 0x5A8F5A
+            hidden: true
+        # tik waar dan ook = uiteenspatten vanaf de vinger (op de muziekstrook: naar Muziek)
+        - obj:
+            x: 0
+            y: 0
+            width: 720
+            height: 720
+            on_press:
+              - lambda: |-
+                  if (id(bol_fase) != 0) return;
+                  lv_point_t p;
+                  lv_indev_get_point(lv_indev_active(), &p);
+                  id(bol_tx) = p.x;
+                  id(bol_ty) = p.y;
+                  // stroom linksboven -> Energie, thermostaat rechtsboven -> Klimaat,
+                  // muziek rechtsonder -> Muziek, verder -> Thuis
+                  int doel = id(page_thuis)->index;
+                  if (p.y < 120 && p.x < 320) doel = id(page_energie)->index;
+                  else if (p.y > 660 && p.x < 320) doel = id(page_energie)->index;   // legenda net / zon
+                  else if (p.y < 120 && p.x > 400) doel = id(page_klimaat)->index;
+                  else if (id(mz_speelt) && p.y > 590 && p.x > 330) doel = id(page_muziek)->index;
+                  id(bol_doel) = doel;
+                  id(bol_fase) = 4;

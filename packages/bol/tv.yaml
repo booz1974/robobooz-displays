@@ -1,0 +1,193 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - TV
+# Bravia: aan/uit, apps, HOME; en de tv-tegel op Thuis.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+text_sensor:
+  # tv-status: on / playing / paused = aan; off / standby / unavailable = uit
+  - {platform: homeassistant, id: tv_st, entity_id: media_player.bravia_tl2, internal: true, on_value: {script.execute: tv_render}}
+  - {platform: homeassistant, id: tv_app, entity_id: media_player.bravia_tl2, attribute: app_id, internal: true, on_value: {script.execute: tv_render}}
+
+script:
+  # ---- tv
+  - id: tv_render
+    then:
+      - lambda: |-
+          struct A { const char *key, *naam; uint32_t bg, fg; const char *ic; };   // ic = icoon, of nullptr = woordmerk
+          static const A apps[] = {
+            {"nlziet", "NLZIET", 0x14182A, 0xF26B21, nullptr}, {"netflix", "NETFLIX", 0x000000, 0xE50914, "${i_netflix}"},
+            {"amazon", "PRIME", 0x0F192D, 0x00A8E1, nullptr}, {"avod", "PRIME", 0x0F192D, 0x00A8E1, nullptr}, {"primevideo", "PRIME", 0x0F192D, 0x00A8E1, nullptr},
+            {"disney", "DISNEY+", 0x08143C, 0xE6F0FF, nullptr}, {"spotify", "SPOTIFY", 0x0A0A0A, 0x1ED760, "${i_spotify}"},
+            {"kpn", "KPN", 0x000000, 0x00C850, nullptr}, {"hbo", "HBO MAX", 0x0A0A1E, 0xAA8CFF, nullptr}, {"wbd", "HBO MAX", 0x0A0A1E, 0xAA8CFF, nullptr},
+            {"videoland", "VIDEOLAND", 0x000000, 0xE4003A, nullptr}, {"youtube", "YOUTUBE", 0x000000, 0xFF2020, "${i_youtube}"}};
+          const std::string &ts = id(tv_st).state;
+          bool on = !(ts.empty() || ts == "off" || ts == "standby" || ts == "unavailable" || ts == "unknown");
+          const A *hit = nullptr;
+          if (on) {
+            std::string a = id(tv_app).state;
+            for (auto &ch : a) ch = tolower((unsigned char) ch);
+            for (auto &x : apps) if (a.find(x.key) != std::string::npos) { hit = &x; break; }
+          }
+          // tegel op Thuis: uit = tv-icoon; aan = icoon of woordmerk van de app in zijn eigen kleuren
+          lv_obj_set_style_bg_color(id(th_tv), lv_color_hex(on ? (hit ? hit->bg : 0x10141C) : 0x141416), 0);
+          lv_obj_set_style_text_color(id(th_tv_naam), lv_color_hex(0xEDEDED), 0);
+          lv_obj_set_style_text_color(id(th_tv_lbl), lv_color_hex(on ? 0xD0D0D0 : 0xB5B5B5), 0);
+          lv_label_set_text(id(th_tv_lbl), on ? (hit ? hit->naam : "aan") : "uit");
+          if (on && hit && hit->ic == nullptr) {
+            lv_label_set_text(id(th_tv_logo), hit->naam);
+            lv_obj_set_style_text_color(id(th_tv_logo), lv_color_hex(hit->fg), 0);
+            lv_obj_remove_flag(id(th_tv_logo), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(th_tv_ic), LV_OBJ_FLAG_HIDDEN);
+          } else {
+            lv_label_set_text(id(th_tv_ic), on ? (hit ? hit->ic : "${i_tvplay}") : "${i_tv}");
+            lv_obj_set_style_text_color(id(th_tv_ic), lv_color_hex(on && hit ? hit->fg : 0xEDEDED), 0);
+            lv_obj_remove_flag(id(th_tv_ic), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(th_tv_logo), LV_OBJ_FLAG_HIDDEN);
+          }
+
+          lv_obj_set_style_bg_color(id(tv_scherm), lv_color_hex(on ? (hit ? hit->bg : 0x10141C) : 0x0B0B0C), 0);
+          if (on) {
+            lv_label_set_text(id(tv_naam), hit ? hit->naam : "TV");
+            lv_obj_set_style_text_color(id(tv_naam), lv_color_hex(hit ? hit->fg : 0xEDEDED), 0);
+            lv_obj_remove_flag(id(tv_naam), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(tv_pwr), LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(id(tv_status), "aan · tik op het scherm = uit");
+          } else {
+            lv_obj_add_flag(id(tv_naam), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_remove_flag(id(tv_pwr), LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(id(tv_status), "uit · tik op het scherm = aan");
+          }
+
+  - id: tv_aanuit
+    then:
+      - if:
+          condition:
+            lambda: |-
+              const std::string &ts = id(tv_st).state;
+              return !(ts.empty() || ts == "off" || ts == "standby" || ts == "unavailable" || ts == "unknown");
+          then:
+            - homeassistant.action:
+                action: media_player.turn_off
+                data:
+                  entity_id: media_player.bravia_tl2
+          else:
+            - homeassistant.action:
+                action: media_player.turn_on
+                data:
+                  entity_id: media_player.bravia_tl2
+            - delay: 4s      # tv eerst laten opstarten
+            - homeassistant.action:
+                action: remote.send_command
+                data:
+                  entity_id: remote.teevee
+                  command: HOME
+
+  - id: tv_app_start
+    parameters:
+      adres: string
+    then:
+      - homeassistant.action:
+          action: remote.turn_on
+          data:
+            entity_id: remote.teevee
+            activity: !lambda 'return adres;'
+
+lvgl:
+  pages:
+    # ======== 6 · TV
+    - id: page_tv
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # kopregel
+        - button:
+            x: 16
+            y: 12
+            width: 184
+            height: 72
+            radius: 36
+            ext_click_area: 16
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_terug}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 60, align: LEFT_MID, text: "thuis", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 224, y: 34, text: "tv", text_font: f_s24m, text_color: 0xEDEDED}
+        - button:
+            id: tv_scherm
+            x: 28
+            y: 96
+            width: 396
+            height: 396
+            bg_color: 0x0B0B0C
+            on_click: {script.execute: tv_aanuit}
+            widgets:
+              - label: {id: tv_pwr, align: CENTER, text: "${i_power}", text_font: i48, text_color: 0x8C8C8C}
+              - label: {id: tv_naam, align: CENTER, text: "TV", text_font: f_s24m, text_color: 0xEDEDED, hidden: true}
+        - label: {id: tv_status, x: 28, y: 508, width: 396, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+        - button:
+            x: 444
+            y: 96
+            width: 248
+            height: 56
+            radius: 16
+            on_click: {script.execute: {id: tv_app_start, adres: "nlziet://"}}
+            widgets:
+              - label: {x: 20, align: LEFT_MID, text: "NLZIET", text_font: f_s18m, text_color: 0xF26B21}
+        - button:
+            x: 444
+            y: 164
+            width: 248
+            height: 56
+            radius: 16
+            on_click: {script.execute: {id: tv_app_start, adres: "https://www.netflix.com/title"}}
+            widgets:
+              - label: {x: 20, align: LEFT_MID, text: "NETFLIX", text_font: f_s18m, text_color: 0xE50914}
+        - button:
+            x: 444
+            y: 232
+            width: 248
+            height: 56
+            radius: 16
+            on_click: {script.execute: {id: tv_app_start, adres: "https://app.primevideo.com"}}
+            widgets:
+              - label: {x: 20, align: LEFT_MID, text: "PRIME", text_font: f_s18m, text_color: 0x00A8E1}
+        - button:
+            x: 444
+            y: 300
+            width: 248
+            height: 56
+            radius: 16
+            on_click: {script.execute: {id: tv_app_start, adres: "https://www.disneyplus.com"}}
+            widgets:
+              - label: {x: 20, align: LEFT_MID, text: "DISNEY+", text_font: f_s18m, text_color: 0xE6F0FF}
+        - button:
+            x: 444
+            y: 368
+            width: 248
+            height: 56
+            radius: 16
+            on_click: {script.execute: {id: tv_app_start, adres: "spotify://"}}
+            widgets:
+              - label: {x: 20, align: LEFT_MID, text: "SPOTIFY", text_font: f_s18m, text_color: 0x1ED760}
+        - button:
+            x: 444
+            y: 436
+            width: 248
+            height: 56
+            radius: 16
+            on_click:
+              - homeassistant.action:
+                  action: remote.send_command
+                  data:
+                    entity_id: remote.teevee
+                    command: HOME
+            widgets:
+              - label: {x: 20, align: LEFT_MID, text: "${i_home}", text_font: i24, text_color: 0xEDEDED}
+              - label: {x: 56, align: LEFT_MID, text: "HOME", text_font: f_s18m, text_color: 0xEDEDED}

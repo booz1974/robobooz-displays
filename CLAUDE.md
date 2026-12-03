@@ -4,6 +4,9 @@ Retro thema voor drie Guition ESP32-S3-4848S040 touch-displays (480×480) met ES
 LVGL, gekoppeld aan Home Assistant (HA) en Music Assistant (MA). Elk display is één groot
 YAML-bestand: `display-woonkamer.yaml`, `display-studio.yaml`, `display-jip.yaml` en
 `display-slaapkamer.yaml` (nieuwe stijl "Raster & Cirkel").
+Uitzondering: `display-test.yaml` (deeltjesbol, Waveshare ESP32-P4 720×720) is opgesplitst in
+`packages/p4-hardware.yaml`, `packages/bol/<scherm>.yaml` en `cpp/*.h` (zie README, *Opbouw
+display-test*). `display-test-oud.yaml` is het oude dashboard van dat bord.
 De README beschrijft de functies en welke HA-entiteiten nodig zijn.
 
 ## Werkafspraken

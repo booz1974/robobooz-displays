@@ -1,0 +1,384 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - Favorieten
+# Radio en playlists uit Music Assistant; tikken speelt af op de woonkamer (Yamaha).
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+image:
+  # favorieten: hoesjes één voor één ophalen en daarna in een eigen buffer bewaren
+  - platform: online_image
+    id: favart_ma
+    url: "${ma_url}/favicon.png"
+    format: AUTO
+    type: RGB565
+    resize: 88x88
+    update_interval: never
+    request_headers:
+      Authorization: "Bearer ${ma_token}"
+    on_download_finished:
+      - script.execute: {id: fav_art_done, src: 0}
+    on_error:
+      - script.execute: {id: fav_art_done, src: -1}
+  - platform: online_image
+    id: favart_ext
+    url: "${ma_url}/favicon.png"
+    format: AUTO
+    type: RGB565
+    resize: 88x88
+    update_interval: never
+    on_download_finished:
+      - script.execute: {id: fav_art_done, src: 1}
+    on_error:
+      - script.execute: {id: fav_art_done, src: -1}
+
+globals:
+  # favorieten uit Music Assistant (radio + playlists)
+  - id: fav_new            # tijdens ophalen: naam, uri, plaatje, naam, uri, ...
+    type: std::vector<std::string>
+  - id: fav_ok
+    type: bool
+    initial_value: "false"
+  - id: fav_sig            # om te zien of de lijst veranderd is
+    type: std::string
+    initial_value: '""'
+  - id: fav_names
+    type: std::vector<std::string>
+  - id: fav_uris
+    type: std::vector<std::string>
+  - id: fav_urls
+    type: std::vector<std::string>
+  - id: fav_btns
+    type: std::vector<lv_obj_t *>
+  - id: fav_dsc
+    type: std::vector<lv_image_dsc_t *>
+  - id: fav_live_url       # hoes die nu binnenkomt
+    type: std::string
+    initial_value: '""'
+  - id: fav_sel            # gekozen favoriet (uri)
+    type: std::string
+    initial_value: '""'
+  - id: fav_click
+    type: int
+    initial_value: "-1"
+  - id: fav_act            # 1 = pauze/verder, 2 = radio, 3 = playlist
+    type: int
+    initial_value: "0"
+
+script:
+  # ---- favorieten: radio en playlists uit Music Assistant ophalen (zoals op het oude display)
+  - id: fav_fetch
+    mode: single
+    then:
+      - wait_until:
+          condition:
+            wifi.connected:
+          timeout: 60s
+      - lambda: 'id(fav_new).clear(); id(fav_ok) = true;'
+      - script.execute: {id: fav_get, kind: radio}
+      - script.wait: fav_get
+      - script.execute: {id: fav_get, kind: playlist}
+      - script.wait: fav_get
+      - if:
+          condition:
+            lambda: 'return id(fav_ok) && !id(fav_new).empty();'
+          then:
+            - script.execute: fav_build
+          else:
+            - lambda: 'id(fav_new).clear();'
+
+  - id: fav_get
+    parameters:
+      kind: string
+    then:
+      - http_request.post:
+          url: "${ma_url}/api"
+          request_headers:
+            Content-Type: application/json
+            Authorization: "Bearer ${ma_token}"
+          body: !lambda |-
+            return std::string("{\"message_id\": \"fav_") + kind + "\", \"command\": \"music/" + kind + "s/library_items\", \"args\": {\"favorite\": true, \"order_by\": \"play_count_desc\", \"limit\": 60}}";
+          capture_response: true
+          max_response_buffer_size: 262144
+          on_response:
+            then:
+              - lambda: |-
+                  const int k = rb_fav_lezen(response->status_code, body, kind, "${ma_url}", id(fav_new));   // cpp/parsers.h
+                  if (k < 0) { id(fav_ok) = false; return; }
+                  ESP_LOGI("fav", "%s: %d favorieten", kind.c_str(), k);
+          on_error:
+            then:
+              - lambda: 'id(fav_ok) = false;'
+
+  # ---- favorieten: tegels (opnieuw) opbouwen; hoesjes die al binnen zijn blijven bewaard
+  - id: fav_build
+    then:
+      - lambda: |-
+          auto &nw = id(fav_new);
+          std::string sig;
+          for (auto &x : nw) { sig += x; sig += '\x1f'; }
+          if (sig == id(fav_sig)) { nw.clear(); return; }
+          id(fav_sig) = sig;
+          const size_t cnt = std::min<size_t>(nw.size() / 3, 60);
+          // hoesjes die al binnen zijn hergebruiken, de rest vrijgeven
+          std::vector<lv_image_dsc_t *> keep(cnt, nullptr);
+          for (size_t j = 0; j < id(fav_uris).size(); j++) {
+            lv_image_dsc_t *d = id(fav_dsc)[j];
+            if (d == nullptr) continue;
+            bool used = false;
+            for (size_t k = 0; k < cnt; k++)
+              if (keep[k] == nullptr && nw[k * 3 + 1] == id(fav_uris)[j] && nw[k * 3 + 2] == id(fav_urls)[j]) { keep[k] = d; used = true; break; }
+            if (!used) { heap_caps_free((void *) d->data); delete d; }
+          }
+          auto clean = rb_latin1;   // cpp/parsers.h: alleen tekens die het lettertype heeft
+          const lv_font_t *ftxt = lv_obj_get_style_text_font(id(fav_tmpl_txt), LV_PART_MAIN);
+          const lv_font_t *fic = lv_obj_get_style_text_font(id(fav_tmpl_ic), LV_PART_MAIN);
+          lv_obj_add_flag(id(fav_laden), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_t *kol[2] = {id(fav_lijst_r), id(fav_lijst_p)};   // links radio, rechts playlists
+          for (auto c : kol) { lv_obj_clean(c); lv_obj_scroll_to_y(c, 0, LV_ANIM_OFF); }
+          id(fav_names).clear(); id(fav_uris).clear(); id(fav_urls).clear(); id(fav_btns).clear();
+          id(fav_dsc) = keep;
+          for (size_t k = 0; k < cnt; k++) {
+            std::string nm = clean(nw[k * 3]);
+            const std::string &uri = nw[k * 3 + 1];
+            const bool radio = uri.find("://radio/") != std::string::npos;
+            id(fav_names).push_back(nm);
+            id(fav_uris).push_back(uri);
+            id(fav_urls).push_back(nw[k * 3 + 2]);
+            lv_obj_t *b = lv_button_create(radio ? kol[0] : kol[1]);
+            lv_obj_set_size(b, 316, 88);
+            lv_obj_remove_flag(b, LV_OBJ_FLAG_SCROLLABLE);
+            lv_obj_set_style_radius(b, 18, 0);
+            lv_obj_set_style_pad_all(b, 0, 0);
+            lv_obj_set_style_clip_corner(b, true, 0);
+            lv_obj_set_style_shadow_width(b, 0, 0);
+            lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+            lv_obj_set_style_bg_color(b, lv_color_hex(0x141416), 0);
+            lv_obj_set_style_bg_color(b, lv_color_hex(0x2A2A2E), LV_STATE_PRESSED);
+            lv_obj_set_style_bg_color(b, lv_color_hex(0x26262A), LV_STATE_CHECKED);
+            lv_obj_set_style_border_width(b, 0, 0);
+            lv_obj_set_style_border_width(b, 3, LV_STATE_CHECKED);
+            lv_obj_set_style_border_color(b, lv_color_hex(0xEDEDED), LV_STATE_CHECKED);
+            // 0: hoes, 1: muzieknoot (zolang er geen hoes is), 2: naam
+            lv_obj_t *im = lv_image_create(b);
+            lv_obj_align(im, LV_ALIGN_LEFT_MID, 0, 0);
+            lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_t *ic = lv_label_create(b);
+            lv_obj_set_style_text_font(ic, fic, 0);
+            lv_obj_set_style_text_color(ic, lv_color_hex(0x3A3A3E), 0);
+            lv_label_set_text(ic, "${i_noot}");
+            lv_obj_align(ic, LV_ALIGN_LEFT_MID, 20, 0);
+            if (keep[k] != nullptr) { lv_image_set_src(im, keep[k]); lv_obj_add_flag(ic, LV_OBJ_FLAG_HIDDEN); }
+            else lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_t *lb = lv_label_create(b);
+            lv_obj_set_style_text_font(lb, ftxt, 0);
+            lv_obj_set_style_text_color(lb, lv_color_hex(0xEDEDED), 0);
+            lv_obj_set_width(lb, 206);
+            lv_obj_set_height(lb, 40);
+            lv_label_set_long_mode(lb, LV_LABEL_LONG_DOT);
+            lv_label_set_text(lb, nm.c_str());
+            lv_obj_align(lb, LV_ALIGN_LEFT_MID, 100, 0);
+            lv_obj_add_event_cb(b, [](lv_event_t *e) {
+              id(fav_click) = (int) (intptr_t) lv_event_get_user_data(e);
+              id(fav_tap).execute();
+            }, LV_EVENT_SHORT_CLICKED, (void *) (intptr_t) k);
+            id(fav_btns).push_back(b);
+          }
+          nw.clear();
+          ESP_LOGI("fav", "%u favorieten op het scherm", (unsigned) cnt);
+      - script.execute: fav_mark
+      - script.execute: fav_art_kick
+
+  # ---- favorieten: volgende hoes ophalen (alleen als het favorietenscherm open is:
+  #      een download laat de hoofdlus even stilstaan en dan hapert de bol niet)
+  - id: fav_art_kick
+    then:
+      - lambda: |-
+          if (!id(fav_live_url).empty()) return;
+          if (!id(page_fav)->is_showing() || id(bol_fase) != 2) return;
+          for (size_t i = 0; i < id(fav_btns).size(); i++) {
+            if (id(fav_dsc)[i] != nullptr || id(fav_urls)[i].empty()) continue;
+            const std::string &u = id(fav_urls)[i];
+            id(fav_live_url) = u;
+            if (u.rfind("${ma_url}", 0) == 0) { id(favart_ma)->set_url(u); id(favart_ma)->update(); }
+            else { id(favart_ext)->set_url(u); id(favart_ext)->update(); }
+            return;
+          }
+
+  # ---- favorieten: hoes binnen (src 0/1) of mislukt (-1): kopie in een eigen buffer
+  - id: fav_art_done
+    mode: queued
+    parameters:
+      src: int
+    then:
+      - lambda: |-
+          std::string u = id(fav_live_url);
+          id(fav_live_url) = "";
+          online_image::OnlineImage *img = src == 1 ? id(favart_ext) : id(favart_ma);
+          const lv_image_dsc_t *sd = src >= 0 ? img->get_lv_image_dsc() : nullptr;
+          bool ok = sd != nullptr && sd->data != nullptr && sd->header.cf == LV_COLOR_FORMAT_RGB565 && sd->header.w > 0 && sd->header.h > 0;
+          for (size_t i = 0; i < id(fav_btns).size(); i++) {
+            if (id(fav_dsc)[i] != nullptr || id(fav_urls)[i] != u || u.empty()) continue;
+            if (!ok) { id(fav_urls)[i] = ""; continue; }      // mislukt: muzieknoot laten staan
+            int w = sd->header.w, h = sd->header.h;
+            int st = sd->header.stride ? sd->header.stride : w * 2;
+            uint8_t *buf = (uint8_t *) heap_caps_malloc(w * h * 2, MALLOC_CAP_SPIRAM);
+            if (buf == nullptr) { id(fav_urls)[i] = ""; continue; }
+            for (int y = 0; y < h; y++) memcpy(buf + y * w * 2, sd->data + y * st, w * 2);
+            auto *d = new lv_image_dsc_t();
+            memset(d, 0, sizeof(*d));
+            d->header.magic = LV_IMAGE_HEADER_MAGIC;
+            d->header.cf = LV_COLOR_FORMAT_RGB565;
+            d->header.w = w; d->header.h = h; d->header.stride = w * 2;
+            d->data = buf; d->data_size = w * h * 2;
+            id(fav_dsc)[i] = d;
+            lv_obj_t *b = id(fav_btns)[i];
+            lv_obj_t *im = lv_obj_get_child(b, 0);
+            lv_image_set_src(im, d);
+            lv_obj_remove_flag(im, LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(lv_obj_get_child(b, 1), LV_OBJ_FLAG_HIDDEN);
+          }
+          if (src >= 0) img->release();
+      # niet binnen de download-callback van hetzelfde plaatje een nieuwe download starten
+      - delay: 100ms
+      - script.execute: fav_art_kick
+
+  # ---- favorieten: getikt (nog een keer tikken op de gekozen tegel = pauze / verder)
+  - id: fav_tap
+    then:
+      - lambda: |-
+          int i = id(fav_click);
+          id(fav_act) = 0;
+          if (i < 0 || i >= (int) id(fav_uris).size()) return;
+          const std::string &u = id(fav_uris)[i];
+          if (u == id(fav_sel)) { id(fav_act) = 1; return; }
+          id(fav_sel) = u;
+          id(fav_act) = (u.find("://playlist/") != std::string::npos) ? 3 : 2;
+      - script.execute: fav_mark
+      - if:
+          condition:
+            lambda: 'return id(fav_act) == 1;'
+          then:
+            - homeassistant.action:
+                action: media_player.media_play_pause
+                data:
+                  entity_id: media_player.yamaha_living_2
+      - if:
+          condition:
+            lambda: 'return id(fav_act) == 3;'
+          then:
+            # playlists in willekeurige volgorde
+            - homeassistant.action:
+                action: media_player.shuffle_set
+                data:
+                  entity_id: media_player.yamaha_living_2
+                  shuffle: "true"
+      - if:
+          condition:
+            lambda: 'return id(fav_act) >= 2;'
+          then:
+            - homeassistant.action:
+                action: music_assistant.play_media
+                data:
+                  entity_id: media_player.yamaha_living_2
+                  media_id: !lambda 'return id(fav_sel);'
+                  media_type: !lambda 'return std::string(id(fav_act) == 3 ? "playlist" : "radio");'
+                  enqueue: replace
+
+  # ---- favorieten: gekozen tegel krijgt een witte rand
+  - id: fav_mark
+    then:
+      - lambda: |-
+          std::string t = "speelt op: woonkamer";
+          for (size_t i = 0; i < id(fav_btns).size(); i++) {
+            if (id(fav_uris)[i] == id(fav_sel)) {
+              lv_obj_add_state(id(fav_btns)[i], LV_STATE_CHECKED);
+              t = "nu: " + id(fav_names)[i];
+            } else {
+              lv_obj_remove_state(id(fav_btns)[i], LV_STATE_CHECKED);
+            }
+          }
+          lv_label_set_text(id(fav_status), t.c_str());
+
+interval:
+  # ---- favorieten elk half uur verversen (eerste keer na het opstarten)
+  - interval: 30min
+    then:
+      - script.execute: fav_fetch
+
+lvgl:
+  pages:
+    # ======== 9 · Favorieten (radio en playlists uit Music Assistant)
+    - id: page_fav
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        - button:
+            x: 16
+            y: 12
+            width: 184
+            height: 72
+            radius: 36
+            ext_click_area: 16
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: |-
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_muziek");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_terug}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 60, align: LEFT_MID, text: "muziek", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 224, y: 34, text: "favorieten", text_font: f_s24m, text_color: 0xEDEDED}
+        - label: {id: fav_status, x: -28, y: 40, align: TOP_RIGHT, width: 250, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+        # sjablonen voor de lettertypes van de tegels (onzichtbaar)
+        - label: {id: fav_tmpl_txt, x: 0, y: 0, text: "", text_font: f_s14, hidden: true}
+        - label: {id: fav_tmpl_ic, x: 0, y: 0, text: "", text_font: i48, hidden: true}
+        # twee kolommen: links radio, rechts playlists (elk apart scrollen)
+        - label: {x: 32, y: 96, text: "radio", text_font: f_s14, text_color: 0x8C8C8C}
+        - label: {x: 376, y: 96, text: "playlists", text_font: f_s14, text_color: 0x8C8C8C}
+        - obj:
+            id: fav_lijst_r
+            x: 28
+            y: 122
+            width: 320
+            height: 498
+            scrollable: true
+            scroll_dir: VER
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 12
+            widgets:
+              - label: {text: "", hidden: true}   # wordt bij het ophalen gevuld
+        - obj:
+            id: fav_lijst_p
+            x: 372
+            y: 122
+            width: 320
+            height: 498
+            scrollable: true
+            scroll_dir: VER
+            layout:
+              type: FLEX
+              flex_flow: COLUMN
+              pad_row: 12
+            widgets:
+              - label: {text: "", hidden: true}   # wordt bij het ophalen gevuld
+        - label: {id: fav_laden, x: 28, y: 300, width: 664, text_align: CENTER, text: "favorieten worden opgehaald...", text_font: f_s14, text_color: 0x5A5A5E}
+        # volume van wat er speelt
+        - obj: {x: 28, y: 632, width: 664, height: 72, radius: 22, bg_color: 0x141416, bg_opa: COVER}
+        - label: {x: 48, y: 656, text: "${i_volume}", text_font: i24, text_color: 0xB5B5B5}
+        - slider:
+            id: fav_vol
+            x: 96
+            y: 666
+            width: 520
+            height: 4
+            min_value: 0
+            max_value: 100
+            ext_click_area: 24
+            knob:
+              pad_all: 8
+            on_release:
+              - script.execute: {id: mz_volume, v: !lambda 'return x;'}
+        - label: {id: fav_vol_lbl, x: 632, y: 659, width: 44, text_align: RIGHT, text: "", text_font: f_s14, text_color: 0x8C8C8C}

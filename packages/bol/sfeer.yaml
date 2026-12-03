@@ -1,0 +1,498 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - Sfeer
+# Acht sfeertegels met foto; tikken = scène, vegen = feller / dimmer.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+image:
+  # sfeerfoto's: dezelfde als op het oude woonkamer-display (oranje.jpg staat in /config/esphome/display/)
+  - platform: file
+    file: "https://images.unsplash.com/photo-1741558299985-df710511e692?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_woonkamer
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1761229588153-13bf88d89983?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_wk_eettafel
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: display/oranje.jpg
+    id: scimg_oranje
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1496077829026-34381c736acb?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_tafel
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1769626124735-80cb3bb31ecb?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_concentreren
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1761662826410-3218852da3bf?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_keuken
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1499345755363-863f7fa0f5d9?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_random
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1590005510163-dec35d52ddcd?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_uit
+    type: RGB565
+    resize: 324x123
+
+globals:
+  - id: dim_x0             # sfeertegels vegen: startpunt, beginwaarde, nieuwe waarde
+    type: int
+    initial_value: "0"
+  - id: dim_b0
+    type: int
+    initial_value: "0"
+  - id: dim_val
+    type: int
+    initial_value: "0"
+  - id: dim_dragged
+    type: bool
+    initial_value: "false"
+  - id: sf_laatst
+    type: std::string
+    initial_value: '""'
+
+script:
+  # ---- sfeer: vegen in een tegel = feller (rechts) / dimmer (links); 300 px = uit tot vol
+  - id: sc_drag
+    parameters:
+      idx: int
+      phase: int    # 0 = aanraken, 1 = slepen, 2 = loslaten
+    then:
+      - lambda: |-
+          if (idx < 0 || idx > 5) return;
+          lv_obj_t *bar[6] = {id(sf_bar0), id(sf_bar1), id(sf_bar2), id(sf_bar3), id(sf_bar4), id(sf_bar5)};
+          lv_obj_t *sub[6] = {id(sf_sub0), id(sf_sub1), id(sf_sub2), id(sf_sub3), id(sf_sub4), id(sf_sub5)};
+          static const char *txt[6] = {"Hue-scène + keuken", "scène", "alle lampen", "scène", "scène", "ontspannen"};
+          if (phase == 2) {                       // loslaten: tegel weer normaal
+            lv_obj_add_flag(bar[idx], LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(sub[idx], txt[idx]);
+            return;
+          }
+          lv_indev_t *in = lv_indev_active();
+          if (in == nullptr) return;
+          lv_point_t p;
+          lv_indev_get_point(in, &p);
+          if (phase == 0) {
+            id(dim_x0) = p.x;
+            id(dim_dragged) = false;
+            // beginwaarde: huidige helderheid (keuken-tegel: keuken, anders woonkamer)
+            float b = idx == 5 ? id(lt_b1).state : id(lt_b0).state;
+            bool on = idx == 5 ? id(lt_1).state : id(lt_0).state;
+            id(dim_b0) = (on && !std::isnan(b)) ? (int) b : 0;
+            id(dim_val) = id(dim_b0);
+            return;
+          }
+          int dx = p.x - id(dim_x0);
+          if (!id(dim_dragged)) {
+            if (abs(dx) < 18) return;             // een klein beetje bewegen is nog gewoon tikken
+            id(dim_dragged) = true;
+            id(dim_x0) = p.x;
+            dx = 0;
+          }
+          int v = id(dim_b0) + dx * 255 / 300;
+          if (v < 0) v = 0;
+          if (v > 255) v = 255;
+          id(dim_val) = v;
+          if (v == 0) {
+            lv_obj_add_flag(bar[idx], LV_OBJ_FLAG_HIDDEN);
+            lv_label_set_text(sub[idx], "uit");
+          } else {
+            lv_obj_set_width(bar[idx], std::max(6, 324 * v / 255));
+            lv_obj_remove_flag(bar[idx], LV_OBJ_FLAG_HIDDEN);
+            char b[20];
+            snprintf(b, sizeof(b), "licht %d%%", (int) (v / 2.55f + 0.5f));
+            lv_label_set_text(sub[idx], b);
+          }
+
+  # na het loslaten: de lampen van die tegel op de nieuwe helderheid
+  - id: sc_apply
+    parameters:
+      idx: int
+    then:
+      - if:
+          condition:
+            lambda: 'return id(dim_val) <= 0;'
+          then:
+            - homeassistant.action:
+                action: light.turn_off
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[6] = {"light.woonkamer, light.keuken, light.eettafel", "light.woonkamer, light.eettafel",
+                        "light.woonkamer, light.keuken, light.eettafel", "light.woonkamer", "light.woonkamer", "light.keuken"};
+                    return std::string(e[idx < 0 || idx > 5 ? 3 : idx]);
+          else:
+            - homeassistant.action:
+                action: light.turn_on
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[6] = {"light.woonkamer, light.keuken, light.eettafel", "light.woonkamer, light.eettafel",
+                        "light.woonkamer, light.keuken, light.eettafel", "light.woonkamer", "light.woonkamer", "light.keuken"};
+                    return std::string(e[idx < 0 || idx > 5 ? 3 : idx]);
+                  brightness: !lambda 'return to_string(id(dim_val));'
+
+  # ---- sfeer
+  - id: sf_gekozen
+    parameters:
+      naam: string
+    then:
+      - lambda: |-
+          id(sf_laatst) = naam;
+          std::string t = "laatst: " + naam;
+          lv_label_set_text(id(sf_status), t.c_str());
+          lv_label_set_text(id(th_rij_sfeer), naam.c_str());
+
+lvgl:
+  pages:
+    # ======== 4 · Sfeer
+    - id: page_sfeer
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # kopregel
+        - button:
+            x: 16
+            y: 12
+            width: 184
+            height: 72
+            radius: 36
+            ext_click_area: 16
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_terug}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 60, align: LEFT_MID, text: "thuis", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 224, y: 34, text: "sfeer", text_font: f_s24m, text_color: 0xEDEDED}
+        - label: {id: sf_status, x: -28, y: 38, align: TOP_RIGHT, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+        - button:
+            x: 28
+            y: 96
+            width: 324
+            height: 124
+            clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
+            pressed:
+              bg_opa: 60%
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: hue.activate_scene
+                        data:
+                          entity_id: scene.woonkamer_woonkamer_eettafel
+                          dynamic: "true"
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.keuken_keuken_totaal
+                    - script.execute: {id: sf_gekozen, naam: "woonkamer"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 0, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 0, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 0}
+              - script.execute: {id: sc_drag, idx: 0, phase: 2}
+            widgets:
+              - image:
+                  src: scimg_woonkamer
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar0, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "woonkamer", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {id: sf_sub0, x: -16, y: -14, align: BOTTOM_RIGHT, text: "Hue-scène + keuken", text_font: f_s13, text_color: 0xD0D0D0}
+        - button:
+            x: 368
+            y: 96
+            width: 324
+            height: 124
+            clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
+            pressed:
+              bg_opa: 60%
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.woonkamer_woonkamer_eettafel
+                    - script.execute: {id: sf_gekozen, naam: "wk + eettafel"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 1, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 1, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 1}
+              - script.execute: {id: sc_drag, idx: 1, phase: 2}
+            widgets:
+              - image:
+                  src: scimg_wk_eettafel
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar1, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "wk + eettafel", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {id: sf_sub1, x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
+        - button:
+            x: 28
+            y: 236
+            width: 324
+            height: 124
+            clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
+            pressed:
+              bg_opa: 60%
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: light.turn_on
+                        data:
+                          entity_id: "light.woonkamer, light.keuken, light.eettafel"
+                        data_template:
+                          rgb_color: "{{ [255, 100, 0] }}"
+                    - script.execute: {id: sf_gekozen, naam: "oranje"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 2, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 2, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 2}
+              - script.execute: {id: sc_drag, idx: 2, phase: 2}
+            widgets:
+              - image:
+                  src: scimg_oranje
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar2, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "oranje", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {id: sf_sub2, x: -16, y: -14, align: BOTTOM_RIGHT, text: "alle lampen", text_font: f_s13, text_color: 0xD0D0D0}
+        - button:
+            x: 368
+            y: 236
+            width: 324
+            height: 124
+            clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
+            pressed:
+              bg_opa: 60%
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.woonkamer_tafel
+                    - script.execute: {id: sf_gekozen, naam: "tafel"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 3, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 3, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 3}
+              - script.execute: {id: sc_drag, idx: 3, phase: 2}
+            widgets:
+              - image:
+                  src: scimg_tafel
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar3, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "tafel", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {id: sf_sub3, x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
+        - button:
+            x: 28
+            y: 376
+            width: 324
+            height: 124
+            clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
+            pressed:
+              bg_opa: 60%
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.woonkamer_concentreren
+                    - script.execute: {id: sf_gekozen, naam: "concentreren"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 4, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 4, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 4}
+              - script.execute: {id: sc_drag, idx: 4, phase: 2}
+            widgets:
+              - image:
+                  src: scimg_concentreren
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar4, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "concentreren", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {id: sf_sub4, x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
+        - button:
+            x: 368
+            y: 376
+            width: 324
+            height: 124
+            clip_corner: true
+            gesture_bubble: false   # vegen in de tegel = dimmen, niet iets anders
+            pressed:
+              bg_opa: 60%
+            on_short_click:
+              # alleen de scène starten bij tikken, niet na vegen
+              - if:
+                  condition:
+                    lambda: 'return !id(dim_dragged);'
+                  then:
+                    - homeassistant.action:
+                        action: scene.turn_on
+                        data:
+                          entity_id: scene.keuken_ontspannen
+                    - script.execute: {id: sf_gekozen, naam: "keuken"}
+            on_press:
+              - script.execute: {id: sc_drag, idx: 5, phase: 0}
+            on_pressing:
+              - script.execute: {id: sc_drag, idx: 5, phase: 1}
+            on_release:
+              - if:
+                  condition:
+                    lambda: 'return id(dim_dragged);'
+                  then:
+                    - script.execute: {id: sc_apply, idx: 5}
+              - script.execute: {id: sc_drag, idx: 5, phase: 2}
+            widgets:
+              - image:
+                  src: scimg_keuken
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - obj: {id: sf_bar5, align: BOTTOM_LEFT, width: 6, height: 5, bg_color: 0xEDEDED, bg_opa: COVER, clickable: false, hidden: true}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "keuken", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {id: sf_sub5, x: -16, y: -14, align: BOTTOM_RIGHT, text: "ontspannen", text_font: f_s13, text_color: 0xD0D0D0}
+        - button:
+            x: 28
+            y: 516
+            width: 324
+            height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
+            on_click:
+              - homeassistant.action:
+                  action: script.lampen_random_kleuren
+                  data_template:
+                    lampen: "{{ ['light.woonkamer', 'light.keuken'] }}"
+              - script.execute: {id: sf_gekozen, naam: "random kleuren"}
+            widgets:
+              - image:
+                  src: scimg_random
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "random kleuren", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "verras me", text_font: f_s13, text_color: 0xD0D0D0}
+        - button:
+            x: 368
+            y: 516
+            width: 324
+            height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
+            on_click:
+              - homeassistant.action:
+                  action: light.turn_off
+                  data:
+                    entity_id: light.woonkamer, light.keuken, light.eettafel
+              - script.execute: {id: sf_gekozen, naam: "alles uit"}
+            widgets:
+              - image:
+                  src: scimg_uit
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "alles uit", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "uit", text_font: f_s13, text_color: 0xD0D0D0}

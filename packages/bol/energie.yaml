@@ -1,0 +1,202 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - Energie
+# Stroom nu (P1 + zon, ook de kleur van de bol), kosten en verbruik vandaag / deze maand.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+globals:
+  - id: str_zon            # aandeel zon in wat het huis nu gebruikt (0..1)
+    type: float
+    initial_value: "0"
+  - id: str_ok             # P1-meter bekend
+    type: bool
+    initial_value: "false"
+
+sensor:
+  # stroom: P1 (+ van het net, - terug) en zonnepanelen
+  - {platform: homeassistant, id: str_p1, entity_id: sensor.p1_meter_3c39e7240afe_active_power, internal: true, filters: [throttle: 3s], on_value: {script.execute: str_render}}
+  - {platform: homeassistant, id: str_pv, entity_id: sensor.dle3a27053_pv_output_actual, internal: true, on_value: {script.execute: str_render}}
+  # energie (kosten, opgewekt, vandaag/maand)
+  - {platform: homeassistant, id: en_kost_d, entity_id: sensor.energiekosten_vandaag, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_kost_m, entity_id: sensor.energiekosten_maand, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_str_d, entity_id: sensor.stroomkosten_vandaag, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_str_m, entity_id: sensor.stroomkosten_maand, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_gas_d, entity_id: sensor.gaskosten_vandaag, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_gas_m, entity_id: sensor.gaskosten_maand, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_zon_d, entity_id: sensor.dle3a27053_generated_energy_today, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_besp_d, entity_id: sensor.zonnepanelen_bespaard_vandaag, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_imp_d, entity_id: sensor.serverruimte_p1_meter_3c39e7240afe_stroom_import_vandaag, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_exp_d, entity_id: sensor.serverruimte_p1_meter_3c39e7240afe_stroom_export_vandaag, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_imp_m, entity_id: sensor.serverruimte_p1_meter_3c39e7240afe_stroom_import_maand, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_exp_m, entity_id: sensor.serverruimte_p1_meter_3c39e7240afe_stroom_export_maand, internal: true, on_value: {script.execute: en_render}}
+  - {platform: homeassistant, id: en_water_d, entity_id: sensor.serverruimte_watermeter_3c39e72d8f98_water_vandaag, internal: true, on_value: {script.execute: en_render}}
+
+script:
+  # ---- stroom: P1 + zon -> getal, richting en de kleur van de bol
+  - id: str_render
+    then:
+      - lambda: |-
+          float p1 = id(str_p1).state, pv = id(str_pv).state;
+          bool ok = !std::isnan(p1);
+          if (std::isnan(pv) || pv < 0) pv = 0;
+          float zon = 0.0f;
+          if (ok) {
+            if (p1 < 0.0f) zon = 1.0f;                        // we leveren terug: alles van de zon
+            else { float verbruik = p1 + pv; zon = verbruik > 1.0f ? pv / verbruik : 0.0f; }
+            if (zon < 0.0f) zon = 0.0f;
+            if (zon > 1.0f) zon = 1.0f;
+          }
+          id(str_ok) = ok;
+          id(str_zon) = zon;
+          char w[24], r[48];
+          if (ok) {
+            snprintf(w, sizeof(w), "%d W", (int) lroundf(fabsf(p1)));
+            if (p1 >= 0) snprintf(r, sizeof(r), "van het net · zon %d%%", (int) lroundf(zon * 100.0f));
+            else snprintf(r, sizeof(r), "terug naar het net");
+          } else { snprintf(w, sizeof(w), "-- W"); r[0] = 0; }
+          lv_label_set_text(id(bol_str_w), w);
+          lv_label_set_text(id(bol_str_r), r);
+          lv_label_set_text(id(th_rij_str), w);
+          lv_label_set_text(id(th_rij_str_naam), (ok && p1 < 0) ? "terug naar net" : "van het net");
+          // energiescherm: zon -> huis <- net
+          char zw[16], hw[16], nw[16], zp[64];
+          snprintf(zw, sizeof(zw), "%d W", (int) lroundf(pv));
+          if (ok) snprintf(hw, sizeof(hw), "%d W", (int) lroundf(fmaxf(0.0f, p1 + pv))); else snprintf(hw, sizeof(hw), "-- W");
+          snprintf(nw, sizeof(nw), "%s", w);
+          lv_label_set_text(id(en_zon_w), zw);
+          lv_label_set_text(id(en_huis_w), hw);
+          lv_label_set_text(id(en_net_w), nw);
+          lv_label_set_text(id(en_net_lbl), (ok && p1 < 0) ? "naar het net" : "van het net");
+          if (ok) snprintf(zp, sizeof(zp), "%d%% van wat het huis nu gebruikt komt van de zon", (int) lroundf(zon * 100.0f)); else zp[0] = 0;
+          lv_label_set_text(id(en_zon_pct), zp);
+
+  # ---- energie: vandaag en deze maand
+  - id: en_render
+    mode: restart
+    then:
+      - delay: 250ms
+      - lambda: |-
+          auto fmt = [](float v, const char *f) -> std::string {
+            if (std::isnan(v)) return "-";
+            char b[24]; snprintf(b, sizeof(b), f, v);
+            for (char *p = b; *p; p++) if (*p == '.') *p = ',';
+            return b;
+          };
+          auto zet = [](lv_obj_t *l, const std::string &t) { lv_label_set_text(l, t.c_str()); };
+          zet(id(en_d_tot), fmt(id(en_kost_d).state, "€ %.2f"));
+          zet(id(bol_kost), fmt(id(en_kost_d).state, "€ %.2f"));
+          zet(id(en_d_str), fmt(id(en_str_d).state, "€ %.2f"));
+          zet(id(en_d_gas), fmt(id(en_gas_d).state, "€ %.2f"));
+          zet(id(en_d_zon), fmt(id(en_zon_d).state, "%.1f kWh"));
+          zet(id(en_d_besp), fmt(id(en_besp_d).state, "€ %.2f"));
+          zet(id(en_m_tot), fmt(id(en_kost_m).state, "€ %.2f"));
+          zet(id(en_m_str), fmt(id(en_str_m).state, "€ %.2f"));
+          zet(id(en_m_gas), fmt(id(en_gas_m).state, "€ %.2f"));
+          zet(id(en_m_imp), fmt(id(en_imp_m).state, "%.0f kWh"));
+          zet(id(en_m_exp), fmt(id(en_exp_m).state, "%.1f kWh"));
+          zet(id(en_v_imp), fmt(id(en_imp_d).state, "%.1f kWh"));
+          zet(id(en_v_exp), fmt(id(en_exp_d).state, "%.1f kWh"));
+          float w = id(en_water_d).state;
+          zet(id(en_v_water), std::isnan(w) ? std::string("-") : fmt(w * 1000.0f, "%.0f L"));
+
+lvgl:
+  pages:
+    # ======== 8 · Energie: nu (zon -> huis <- net), vandaag, deze maand
+    - id: page_energie
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # kopregel
+        - button:
+            x: 16
+            y: 12
+            width: 184
+            height: 72
+            radius: 36
+            ext_click_area: 16
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_terug}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 60, align: LEFT_MID, text: "thuis", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 224, y: 34, text: "energie", text_font: f_s24m, text_color: 0xEDEDED}
+        - obj:
+            x: 28
+            y: 96
+            width: 664
+            height: 200
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 24, y: 22, width: 176, text_align: CENTER, text: "${w_sunny}", text_font: i48, text_color: 0x3DBE6A}
+              - label: {id: en_zon_w, x: 24, y: 82, width: 176, text_align: CENTER, text: "-- W", text_font: f_s30, text_color: 0xEDEDED}
+              - label: {x: 24, y: 124, width: 176, text_align: CENTER, text: "opgewekt nu", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: 244, y: 22, width: 176, text_align: CENTER, text: "${i_home}", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: en_huis_w, x: 244, y: 82, width: 176, text_align: CENTER, text: "-- W", text_font: f_s30, text_color: 0xEDEDED}
+              - label: {x: 244, y: 124, width: 176, text_align: CENTER, text: "gebruikt nu", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: 464, y: 22, width: 176, text_align: CENTER, text: "${i_flash}", text_font: i48, text_color: 0xF08A2E}
+              - label: {id: en_net_w, x: 464, y: 82, width: 176, text_align: CENTER, text: "-- W", text_font: f_s30, text_color: 0xEDEDED}
+              - label: {id: en_net_lbl, x: 464, y: 124, width: 176, text_align: CENTER, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: 196, y: 36, text: "${i_verder}", text_font: i34, text_color: 0x3DBE6A}
+              - label: {x: 430, y: 36, text: "${i_terug}", text_font: i34, text_color: 0xF08A2E}
+              - label: {id: en_zon_pct, x: 24, y: 160, width: 616, text_align: CENTER, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+        - obj:
+            x: 28
+            y: 312
+            width: 324
+            height: 196
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 24, y: 18, text: "vandaag", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_d_tot, x: 24, y: 40, text: "-", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {x: 24, y: 88, text: "stroom", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_d_str, x: 24, y: 88, width: 276, text_align: RIGHT, text: "-", text_font: f_s14, text_color: 0xEDEDED}
+              - label: {x: 24, y: 112, text: "gas", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_d_gas, x: 24, y: 112, width: 276, text_align: RIGHT, text: "-", text_font: f_s14, text_color: 0xEDEDED}
+              - label: {x: 24, y: 136, text: "zon opgewekt", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_d_zon, x: 24, y: 136, width: 276, text_align: RIGHT, text: "-", text_font: f_s14, text_color: 0xEDEDED}
+              - label: {x: 24, y: 160, text: "zon bespaard", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_d_besp, x: 24, y: 160, width: 276, text_align: RIGHT, text: "-", text_font: f_s14, text_color: 0xEDEDED}
+        - obj:
+            x: 368
+            y: 312
+            width: 324
+            height: 196
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 24, y: 18, text: "deze maand", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_m_tot, x: 24, y: 40, text: "-", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {x: 24, y: 88, text: "stroom", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_m_str, x: 24, y: 88, width: 276, text_align: RIGHT, text: "-", text_font: f_s14, text_color: 0xEDEDED}
+              - label: {x: 24, y: 112, text: "gas", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_m_gas, x: 24, y: 112, width: 276, text_align: RIGHT, text: "-", text_font: f_s14, text_color: 0xEDEDED}
+              - label: {x: 24, y: 136, text: "van het net", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_m_imp, x: 24, y: 136, width: 276, text_align: RIGHT, text: "-", text_font: f_s14, text_color: 0xEDEDED}
+              - label: {x: 24, y: 160, text: "teruggeleverd", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_m_exp, x: 24, y: 160, width: 276, text_align: RIGHT, text: "-", text_font: f_s14, text_color: 0xEDEDED}
+        - obj:
+            x: 28
+            y: 524
+            width: 664
+            height: 168
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 24, y: 18, text: "verbruik vandaag", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_v_imp, x: 24, y: 64, width: 176, text_align: CENTER, text: "-", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {x: 24, y: 104, width: 176, text_align: CENTER, text: "van het net", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_v_exp, x: 244, y: 64, width: 176, text_align: CENTER, text: "-", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {x: 244, y: 104, width: 176, text_align: CENTER, text: "teruggeleverd", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: en_v_water, x: 464, y: 64, width: 176, text_align: CENTER, text: "-", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {x: 464, y: 104, width: 176, text_align: CENTER, text: "water", text_font: f_s14, text_color: 0xB5B5B5}

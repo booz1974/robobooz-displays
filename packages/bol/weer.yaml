@@ -1,0 +1,271 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - Weer
+# Nu, regen komende 2 uur (Buienradar), per uur en 5 dagen.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+globals:
+  - id: regen_tip          # 'droog komende 2 uur' e.d. (ook op Thuis)
+    type: std::string
+    initial_value: '""'
+
+sensor:
+  # buiten
+  - {platform: homeassistant, id: weer_t, entity_id: weather.de_scholekster, attribute: temperature, internal: true, on_value: {script.execute: weer_render}}
+
+text_sensor:
+  - {platform: homeassistant, id: weer_st, entity_id: weather.de_scholekster, internal: true, on_value: {script.execute: weer_render}}
+  # 'Uur|toestand|temp;...' en 'Dag|toestand|min|max;...' (automatisering voor de displays)
+  - {platform: homeassistant, id: weer_uren, entity_id: input_text.weer_uren_display, internal: true, on_value: {script.execute: weer_render}}
+  - {platform: homeassistant, id: weer_dagen, entity_id: input_text.weer_dagen_display, internal: true, on_value: {script.execute: weer_render}}
+  # Buienradar: 24 x 5 min als 'waarde|HH:MM ...'
+  - {platform: homeassistant, id: weer_regen, entity_id: sensor.neerslag_buienradar_regen_data, attribute: data, internal: true, on_value: {script.execute: regen_render}}
+
+script:
+  # ---- weer: Thuis-kaart, nu, per uur en 5 dagen
+  - id: weer_render
+    then:
+      - lambda: |-
+          struct W { const char *k, *nl, *ic; };
+          static const W tab[] = {
+            {"clear-night", "helder", "${w_night}"}, {"cloudy", "bewolkt", "${w_cloudy}"}, {"fog", "mist", "${w_fog}"},
+            {"hail", "hagel", "${w_hail}"}, {"lightning", "onweer", "${w_lightning}"},
+            {"lightning-rainy", "onweer", "${w_lightningrainy}"}, {"partlycloudy", "half bewolkt", "${w_partly}"},
+            {"pouring", "stortregen", "${w_pouring}"}, {"rainy", "regen", "${w_rainy}"}, {"snowy", "sneeuw", "${w_snowy}"},
+            {"snowy-rainy", "natte sneeuw", "${w_snowyrainy}"}, {"sunny", "zonnig", "${w_sunny}"},
+            {"windy", "wind", "${w_windy}"}, {"windy-variant", "wind", "${w_windy}"}, {"exceptional", "bijzonder", "${w_cloudy}"}};
+          auto zoek = [&](const std::string &k) -> const W * {
+            for (auto &x : tab) if (k == x.k) return &x;
+            return nullptr;
+          };
+          auto graden = [](float v, bool komma) -> std::string {
+            if (std::isnan(v)) return "--°";
+            char b[16];
+            if (komma) { snprintf(b, sizeof(b), "%.1f°", v); for (char *p = b; *p; p++) if (*p == '.') *p = ','; }
+            else snprintf(b, sizeof(b), "%d°", (int) lroundf(v));
+            return b;
+          };
+          auto splits = rb_splits;   // cpp/parsers.h
+
+          // nu
+          const W *nu = zoek(id(weer_st).state);
+          std::string ws = id(weer_st).state;
+          std::string nl = nu ? nu->nl : ((ws.empty() || ws == "unavailable" || ws == "unknown") ? std::string("--") : ws);
+          const char *ic = nu ? nu->ic : "${w_cloudy}";
+          float t = id(weer_t).state;
+          std::string g1 = graden(t, true), g0 = graden(t, false);
+          lv_label_set_text(id(th_wr_temp), g0.c_str());
+          lv_label_set_text(id(th_wr_ic), ic);
+          lv_label_set_text(id(wr_temp), g1.c_str());
+          lv_label_set_text(id(wr_ic), ic);
+          lv_label_set_text(id(wr_toestand), nl.c_str());
+          std::string thuis = nl + (id(regen_tip).empty() ? std::string("") : " · " + id(regen_tip));
+          lv_label_set_text(id(th_wr_txt), thuis.c_str());
+
+          // per uur: 'uur|toestand|temp'
+          lv_obj_t *uu[8] = {id(wu_u0), id(wu_u1), id(wu_u2), id(wu_u3), id(wu_u4), id(wu_u5), id(wu_u6), id(wu_u7)};
+          lv_obj_t *ui[8] = {id(wu_i0), id(wu_i1), id(wu_i2), id(wu_i3), id(wu_i4), id(wu_i5), id(wu_i6), id(wu_i7)};
+          lv_obj_t *ut[8] = {id(wu_t0), id(wu_t1), id(wu_t2), id(wu_t3), id(wu_t4), id(wu_t5), id(wu_t6), id(wu_t7)};
+          auto uren = splits(id(weer_uren).state, ';');
+          for (int k = 0; k < 8; k++) {
+            if (k < (int) uren.size()) {
+              auto f = splits(uren[k], '|');
+              if (f.size() >= 3) {
+                std::string u = f[0] + ":00";
+                const W *w = zoek(f[1]);
+                std::string tt = f[2] + "°";
+                lv_label_set_text(uu[k], u.c_str());
+                lv_label_set_text(ui[k], w ? w->ic : "${w_cloudy}");
+                lv_label_set_text(ut[k], tt.c_str());
+                continue;
+              }
+            }
+            lv_label_set_text(uu[k], ""); lv_label_set_text(ui[k], ""); lv_label_set_text(ut[k], "");
+          }
+
+          // 5 dagen: 'Dag|toestand|min|max'
+          lv_obj_t *dn[5] = {id(wd_n0), id(wd_n1), id(wd_n2), id(wd_n3), id(wd_n4)};
+          lv_obj_t *di[5] = {id(wd_i0), id(wd_i1), id(wd_i2), id(wd_i3), id(wd_i4)};
+          lv_obj_t *dmax[5] = {id(wd_x0), id(wd_x1), id(wd_x2), id(wd_x3), id(wd_x4)};
+          lv_obj_t *dmin[5] = {id(wd_m0), id(wd_m1), id(wd_m2), id(wd_m3), id(wd_m4)};
+          auto dagen = splits(id(weer_dagen).state, ';');
+          for (int k = 0; k < 5; k++) {
+            if (k < (int) dagen.size()) {
+              auto f = splits(dagen[k], '|');
+              if (f.size() >= 4) {
+                std::string naam = f[0];
+                for (auto &ch : naam) ch = tolower((unsigned char) ch);
+                const W *w = zoek(f[1]);
+                std::string mx = f[3] + "°", mn = f[2] + "°";
+                lv_label_set_text(dn[k], naam.c_str());
+                lv_label_set_text(di[k], w ? w->ic : "${w_cloudy}");
+                lv_label_set_text(dmax[k], mx.c_str());
+                lv_label_set_text(dmin[k], mn.c_str());
+                continue;
+              }
+            }
+            lv_label_set_text(dn[k], ""); lv_label_set_text(di[k], ""); lv_label_set_text(dmax[k], ""); lv_label_set_text(dmin[k], "");
+          }
+
+  # ---- regen komende 2 uur (Buienradar 0..255; mm/u = 10^((v-109)/32))
+  - id: regen_render
+    then:
+      - lambda: |-
+          std::string s = id(weer_regen).state;
+          int val[24]; std::string tm[24];
+          const int n = rb_regen_lezen(s, val, tm, 24);   // cpp/parsers.h
+          lv_obj_t *rb[12] = {id(wr_b0), id(wr_b1), id(wr_b2), id(wr_b3), id(wr_b4), id(wr_b5),
+                              id(wr_b6), id(wr_b7), id(wr_b8), id(wr_b9), id(wr_b10), id(wr_b11)};
+          for (int k = 0; k < 12; k++) {
+            int v0 = 2 * k < n ? val[2 * k] : 0, v1 = 2 * k + 1 < n ? val[2 * k + 1] : 0;
+            int v = std::max(v0, v1);
+            int h = v <= 0 ? 2 : std::max(6, std::min(100, (v - 60) * 100 / 100));
+            lv_obj_set_height(rb[k], h);
+            lv_obj_set_y(rb[k], 150 - h);
+            lv_obj_set_style_bg_color(rb[k], lv_color_hex(v <= 0 ? 0x2A2A2E : (v < 109 ? 0x4C8DFF : (v < 131 ? 0x2E6BFF : 0xE5534B))), 0);
+          }
+          lv_obj_t *rt[3] = {id(wr_t0), id(wr_t1), id(wr_t2)};
+          for (int i = 0; i < 3; i++) lv_label_set_text(rt[i], (6 + i * 6) < n ? tm[6 + i * 6].c_str() : "");
+          std::string t;
+          if (n == 0) t = "geen regendata";
+          else if (val[0] > 0) {
+            int e = -1; for (int k = 1; k < n; k++) if (val[k] <= 0) { e = k; break; }
+            t = e < 0 ? std::string("regen, houdt aan") : "regen nu, droog om " + tm[e];
+          } else {
+            int b = -1; for (int k = 1; k < n; k++) if (val[k] > 0) { b = k; break; }
+            if (b < 0) t = "droog komende 2 uur";
+            else { char m[40]; snprintf(m, sizeof(m), "regen om %s", tm[b].c_str()); t = m; }
+          }
+          id(regen_tip) = n == 0 ? std::string("") : t;
+          lv_label_set_text(id(wr_tip), t.c_str());
+      - script.execute: weer_render
+
+lvgl:
+  pages:
+    # ======== 7 · Weer: nu, regen komende 2 uur, per uur, 5 dagen
+    - id: page_weer
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # kopregel
+        - button:
+            x: 16
+            y: 12
+            width: 184
+            height: 72
+            radius: 36
+            ext_click_area: 16
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_terug}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 60, align: LEFT_MID, text: "thuis", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 224, y: 34, text: "weer", text_font: f_s24m, text_color: 0xEDEDED}
+        - obj:
+            x: 28
+            y: 96
+            width: 396
+            height: 200
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 24, y: 18, text: "buiten", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: wr_ic, x: -24, y: 18, align: TOP_RIGHT, text: "${w_cloudy}", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wr_temp, x: 20, y: 52, text: "--°", text_font: f_groot, text_color: 0xEDEDED}
+              - label: {id: wr_toestand, x: 24, y: 160, text: "", text_font: f_s18m, text_color: 0xB5B5B5}
+        - obj:
+            x: 444
+            y: 96
+            width: 248
+            height: 200
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 16, y: 14, text: "regen · 2 uur", text_font: f_s13, text_color: 0xB5B5B5}
+              - obj: {id: wr_b0, x: 16, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b1, x: 35, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b2, x: 54, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b3, x: 73, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b4, x: 92, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b5, x: 111, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b6, x: 130, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b7, x: 149, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b8, x: 168, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b9, x: 187, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b10, x: 206, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b11, x: 225, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - label: {id: wr_t0, x: 60, y: 154, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - label: {id: wr_t1, x: 117, y: 154, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - label: {id: wr_t2, x: 174, y: 154, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - label: {id: wr_tip, x: 16, y: 176, width: 216, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xEDEDED}
+        # per uur
+        - obj:
+            x: 28
+            y: 312
+            width: 664
+            height: 124
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {id: wu_u0, x: 8, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i0, x: 8, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t0, x: 8, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u1, x: 89, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i1, x: 89, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t1, x: 89, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u2, x: 170, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i2, x: 170, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t2, x: 170, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u3, x: 251, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i3, x: 251, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t3, x: 251, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u4, x: 332, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i4, x: 332, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t4, x: 332, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u5, x: 413, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i5, x: 413, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t5, x: 413, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u6, x: 494, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i6, x: 494, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t6, x: 494, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u7, x: 575, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i7, x: 575, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t7, x: 575, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+        # 5 dagen
+        - obj:
+            x: 28
+            y: 452
+            width: 664
+            height: 240
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {id: wd_n0, x: 12, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i0, x: 12, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x0, x: 12, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m0, x: 12, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - label: {id: wd_n1, x: 140, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i1, x: 140, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x1, x: 140, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m1, x: 140, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - label: {id: wd_n2, x: 268, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i2, x: 268, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x2, x: 268, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m2, x: 268, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - label: {id: wd_n3, x: 396, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i3, x: 396, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x3, x: 396, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m3, x: 396, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - label: {id: wd_n4, x: 524, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i4, x: 524, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x4, x: 524, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m4, x: 524, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}

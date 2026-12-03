@@ -1,0 +1,312 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - Klimaat
+# Thermostaat woonkamer en zonwering eettafel.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+globals:
+  - id: cl_doel_lok        # doeltemperatuur zoals op het scherm (vóór verzenden)
+    type: float
+    initial_value: "-1"
+  - id: cl_anim            # 0 = verwarming uit (grijs), 1 = aan, stookt niet (blauw), 2 = stookt (rood)
+    type: int
+    initial_value: "0"
+
+sensor:
+  # thermostaat
+  - {platform: homeassistant, id: cl_cur, entity_id: climate.living_room, attribute: current_temperature, internal: true, on_value: {script.execute: cl_render}}
+  - platform: homeassistant
+    id: cl_doel
+    entity_id: climate.living_room
+    attribute: temperature
+    internal: true
+    on_value:
+      - lambda: 'if (!id(cl_zet).is_running()) id(cl_doel_lok) = x;'
+      - script.execute: cl_render
+  # zonwering eettafel
+  - {platform: homeassistant, id: zw_pos, entity_id: cover.eettafel_zonwering_eettafel, attribute: current_position, internal: true, on_value: {script.execute: zw_render}}
+  - {platform: homeassistant, id: zw_bat, entity_id: sensor.eettafel_zonwering_eettafel_batterij, internal: true, on_value: {script.execute: zw_render}}
+
+text_sensor:
+  - {platform: homeassistant, id: cl_mode, entity_id: climate.living_room, internal: true, on_value: {script.execute: cl_render}}
+  - {platform: homeassistant, id: cl_actie, entity_id: climate.living_room, attribute: hvac_action, internal: true, on_value: {script.execute: cl_render}}
+  - {platform: homeassistant, id: cl_preset, entity_id: climate.living_room, attribute: preset_mode, internal: true, on_value: {script.execute: cl_render}}
+  - {platform: homeassistant, id: zw_state, entity_id: cover.eettafel_zonwering_eettafel, internal: true, on_value: {script.execute: zw_render}}
+
+binary_sensor:
+  - {platform: homeassistant, id: zw_laden, entity_id: binary_sensor.eettafel_zonwering_eettafel_opladen, internal: true, on_state: {script.execute: zw_render}}
+
+script:
+  # ---- thermostaat
+  - id: cl_render
+    then:
+      - lambda: |-
+          auto fmt = [](float v) -> std::string {
+            if (std::isnan(v) || v < 0) return "--°";
+            char b[16]; snprintf(b, sizeof(b), "%.1f°", v);
+            for (char *p = b; *p; p++) if (*p == '.') *p = ',';
+            return b;
+          };
+          float cur = id(cl_cur).state;
+          float doel = id(cl_doel_lok) >= 0 ? id(cl_doel_lok) : id(cl_doel).state;
+          bool aan = id(cl_mode).state == "heat";
+          bool stookt = id(cl_actie).state == "heating";
+          bool eco = id(cl_preset).state == "eco";
+          id(cl_anim) = stookt ? 2 : (aan ? 1 : 0);   // puntjes: rood / blauw / grijs
+          const char *wat = stookt ? "stookt" : (aan ? "op temperatuur" : "verwarming uit");
+          std::string c = fmt(cur), d = fmt(doel);
+          lv_label_set_text(id(th_kl_temp), c.c_str());
+          std::string t = "doel " + d + "\n" + (stookt ? "stookt" : (aan ? "op temp." : "uit"));
+          lv_label_set_text(id(th_kl_txt), t.c_str());
+          lv_label_set_text(id(bol_kl_temp), c.c_str());
+          std::string bt = "doel " + d + " · " + (stookt ? "stookt" : (aan ? "stookt niet" : "verwarming uit"));
+          lv_label_set_text(id(bol_kl_txt), bt.c_str());
+          lv_obj_set_style_text_color(id(bol_kl_txt), lv_color_hex(stookt ? 0xD0705F : (aan ? 0x7F9BD8 : 0x8C8C8C)), 0);
+          lv_label_set_text(id(kl_temp), c.c_str());
+          lv_label_set_text(id(kl_status), wat);
+          lv_label_set_text(id(kl_doel), d.c_str());
+          lv_label_set_text(id(kl_mode_lbl), aan ? "verwarming aan" : "verwarming uit");
+          lv_obj_set_style_bg_color(id(kl_mode), lv_color_hex(aan ? 0xF08A2E : 0x141416), 0);
+          lv_obj_set_style_text_color(id(kl_mode_lbl), lv_color_hex(aan ? 0x050506 : 0xEDEDED), 0);
+          lv_obj_set_style_text_color(id(kl_mode_ic), lv_color_hex(aan ? 0x050506 : 0xEDEDED), 0);
+          lv_label_set_text(id(kl_eco_lbl), eco ? "eco aan" : "eco uit");
+          lv_obj_set_style_bg_color(id(kl_eco), lv_color_hex(eco ? 0x3DBE6A : 0x141416), 0);
+          lv_obj_set_style_text_color(id(kl_eco_lbl), lv_color_hex(eco ? 0x050506 : 0xEDEDED), 0);
+          lv_obj_set_style_text_color(id(kl_eco_ic), lv_color_hex(eco ? 0x050506 : 0xEDEDED), 0);
+
+  - id: cl_stap
+    parameters:
+      d: float
+    then:
+      - lambda: |-
+          float base = id(cl_doel_lok) >= 0 ? id(cl_doel_lok) : id(cl_doel).state;
+          if (std::isnan(base)) return;
+          base = roundf((base + d) * 2.0f) / 2.0f;   // stappen van 0,5
+          if (base < 10.0f) base = 10.0f;
+          if (base > 32.0f) base = 32.0f;
+          id(cl_doel_lok) = base;
+      - script.execute: cl_render
+      - script.execute: cl_zet
+
+  # pas na 1 s stilte versturen, zodat je een paar keer kunt tikken
+  - id: cl_zet
+    mode: restart
+    then:
+      - delay: 1s
+      - homeassistant.action:
+          action: climate.set_temperature
+          data:
+            entity_id: climate.living_room
+            temperature: !lambda 'return str_sprintf("%.1f", id(cl_doel_lok));'
+
+  # ---- zonwering eettafel
+  - id: zw_render
+    then:
+      - lambda: |-
+          std::string s = id(zw_state).state;
+          float pos = id(zw_pos).state, bat = id(zw_bat).state;
+          bool laadt = id(zw_laden).state;
+          int p = std::isnan(pos) ? -1 : (int) lroundf(pos);
+          char st[40];
+          if (s == "opening") snprintf(st, sizeof(st), "gaat omhoog");
+          else if (s == "closing") snprintf(st, sizeof(st), "gaat omlaag");
+          else if (s == "closed" || p == 0) snprintf(st, sizeof(st), "dicht (omlaag)");
+          else if (p >= 0) snprintf(st, sizeof(st), "%d%% open", p);
+          else snprintf(st, sizeof(st), "-");
+          lv_label_set_text(id(zw_stand), st);
+          lv_label_set_text(id(th_rij_zw), st);
+          char b[32];
+          if (laadt) snprintf(b, sizeof(b), "laadt op");
+          else if (!std::isnan(bat)) snprintf(b, sizeof(b), "batterij %d%%", (int) lroundf(bat));
+          else b[0] = 0;
+          lv_label_set_text(id(zw_bat_lbl), b);
+          lv_obj_set_style_text_color(id(zw_bat_lbl), lv_color_hex(!laadt && !std::isnan(bat) && bat < 20 ? 0xE5534B : 0x8C8C8C), 0);
+          lv_obj_set_width(id(zw_vul), p > 0 ? (p * 300) / 100 : 0);
+
+lvgl:
+  pages:
+    # ======== 5 · Klimaat (thermostaat + zonwering)
+    - id: page_klimaat
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # kopregel
+        - button:
+            x: 16
+            y: 12
+            width: 184
+            height: 72
+            radius: 36
+            ext_click_area: 16
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_terug}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 60, align: LEFT_MID, text: "thuis", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 224, y: 34, text: "klimaat", text_font: f_s24m, text_color: 0xEDEDED}
+        - obj:
+            x: 28
+            y: 96
+            width: 396
+            height: 396
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 28, y: 24, text: "binnen", text_font: f_s14, text_color: 0xB5B5B5}
+              - obj:
+                  x: 24
+                  y: 56
+                  width: 348
+                  height: 96
+                  clickable: false
+                  widgets:
+                    - obj: {id: kl_pt0, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt1, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt2, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt3, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt4, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt5, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt6, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt7, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt8, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt9, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt10, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt11, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt12, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt13, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt14, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt15, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt16, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt17, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt18, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt19, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt20, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt21, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt22, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt23, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt24, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt25, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt26, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt27, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+              - label: {id: kl_temp, x: 24, y: 170, text: "--°", text_font: f_groot, text_color: 0xEDEDED}
+              - label: {id: kl_status, x: 28, y: 340, text: "", text_font: f_s18m, text_color: 0xB5B5B5}
+        - label: {x: 444, y: 100, text: "doel", text_font: f_s14, text_color: 0xB5B5B5}
+        - label: {id: kl_doel, x: 444, y: 124, text: "--°", text_font: f_weer, text_color: 0xEDEDED}
+        - button:
+            x: 444
+            y: 200
+            width: 116
+            height: 80
+            on_click: {script.execute: {id: cl_stap, d: -0.5}}
+            widgets:
+              - label: {align: CENTER, text: "${i_min}", text_font: i34, text_color: 0xEDEDED}
+        - button:
+            x: 576
+            y: 200
+            width: 116
+            height: 80
+            on_click: {script.execute: {id: cl_stap, d: 0.5}}
+            widgets:
+              - label: {align: CENTER, text: "${i_plus}", text_font: i34, text_color: 0xEDEDED}
+        - button:
+            id: kl_mode
+            x: 444
+            y: 300
+            width: 248
+            height: 88
+            on_click:
+              # alleen als de thermostaat bekend is (bij 'unavailable' niets doen)
+              - if:
+                  condition:
+                    lambda: 'return id(cl_mode).state == "heat" || id(cl_mode).state == "off";'
+                  then:
+                    - homeassistant.action:
+                        action: climate.set_hvac_mode
+                        data:
+                          entity_id: climate.living_room
+                          hvac_mode: !lambda 'return std::string(id(cl_mode).state == "heat" ? "off" : "heat");'
+            widgets:
+              - label: {id: kl_mode_ic, x: 20, align: LEFT_MID, text: "${i_vuur}", text_font: i24, text_color: 0xEDEDED}
+              - label: {id: kl_mode_lbl, x: 56, align: LEFT_MID, text: "verwarming", text_font: f_s14, text_color: 0xEDEDED}
+        - button:
+            id: kl_eco
+            x: 444
+            y: 404
+            width: 248
+            height: 88
+            on_click:
+              - homeassistant.action:
+                  action: climate.set_preset_mode
+                  data:
+                    entity_id: climate.living_room
+                    preset_mode: !lambda 'return std::string(id(cl_preset).state == "eco" ? "none" : "eco");'
+            widgets:
+              - label: {id: kl_eco_ic, x: 20, align: LEFT_MID, text: "${i_blad}", text_font: i24, text_color: 0xEDEDED}
+              - label: {id: kl_eco_lbl, x: 56, align: LEFT_MID, text: "eco", text_font: f_s14, text_color: 0xEDEDED}
+        # zonwering eettafel
+        - obj:
+            x: 28
+            y: 512
+            width: 664
+            height: 180
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 24, y: 22, text: "${i_zonwering}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 72, y: 28, text: "zonwering eettafel", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: zw_stand, x: 24, y: 76, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - obj: {x: 24, y: 122, width: 300, height: 8, radius: 4, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: zw_vul, x: 24, y: 122, width: 0, height: 8, radius: 4, bg_color: 0xEDEDED, bg_opa: COVER}
+              - label: {id: zw_bat_lbl, x: 24, y: 142, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - button:
+                  x: 352
+                  y: 24
+                  width: 92
+                  height: 132
+                  radius: 18
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: cover.open_cover
+                        data:
+                          entity_id: cover.eettafel_zonwering_eettafel
+                  widgets:
+                    - label: {align: CENTER, y: -14, text: "${i_omhoog}", text_font: i48, text_color: 0xEDEDED}
+                    - label: {align: BOTTOM_MID, y: -14, text: "omhoog", text_font: f_s13, text_color: 0xB5B5B5}
+              - button:
+                  x: 456
+                  y: 24
+                  width: 92
+                  height: 132
+                  radius: 18
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: cover.stop_cover
+                        data:
+                          entity_id: cover.eettafel_zonwering_eettafel
+                  widgets:
+                    - label: {align: CENTER, y: -14, text: "${i_stop}", text_font: i48, text_color: 0xEDEDED}
+                    - label: {align: BOTTOM_MID, y: -14, text: "stop", text_font: f_s13, text_color: 0xB5B5B5}
+              - button:
+                  x: 560
+                  y: 24
+                  width: 92
+                  height: 132
+                  radius: 18
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: cover.close_cover
+                        data:
+                          entity_id: cover.eettafel_zonwering_eettafel
+                  widgets:
+                    - label: {align: CENTER, y: -14, text: "${i_omlaag}", text_font: i48, text_color: 0xEDEDED}
+                    - label: {align: BOTTOM_MID, y: -14, text: "omlaag", text_font: f_s13, text_color: 0xB5B5B5}
