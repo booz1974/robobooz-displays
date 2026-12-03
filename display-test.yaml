@@ -16,9 +16,9 @@
 #     weer, energie, favorieten);
 #   - cpp/: bol_teken.h (bol + overgang), bol_flush.h (beeldbuffers + snelle
 #     flush), hoes.h (hoes verkleinen), parsers.h (HA, Buienradar, iTunes,
-#     Music Assistant). Alleen .h: zo kan de code id(...) gebruiken.
-#   Kleine verandering: lukt een iTunes-zoekvraag niet, dan staat dat ook in
-#   het log ('geen hoes voor ...').
+#     Music Assistant). Alleen .h: zo kan de code de namen uit de yaml gebruiken.
+#   Kleine verandering: geeft iTunes een fout of geen bruikbaar antwoord, dan
+#   staat dat ook in het log ('geen hoes voor ...').
 #   Uit de review: http_request staat in dit bestand (muziek en favorieten
 #   hebben hem allebei nodig); 'niet scrollen' staat nu bij elke pagina zelf
 #   (scrollable: false) in plaats van in een lijst in de C++; de api-sleutel en
@@ -199,7 +199,7 @@
 #   de losse lampen (rgb_color) van woonkamer, keuken en eettafel (zie 'kleur per lamp'),
 #   /config/www/robobooz/commercial_break_200x200bb.jpg en _300x300bb.jpg (uit www/robobooz/).
 # Speaker: in HA script.intercom_zend / intercom_bel kennen ontvanger 'test'.
-# Hardware: overgenomen uit display-test.yaml v0.4.4 (JD9365DA-paneel
+# Hardware: overgenomen uit display-test-oud.yaml (v0.4.4) (JD9365DA-paneel
 #   CUSTOM 24-bit, GT911 touch, backlight GPIO33 + PWM GPIO26,
 #   wifi via ESP32-C6, P4 rev3.2; geluid ES8311 + NS4150B).
 # secrets.yaml: wifi_ssid, wifi_password, api_key_display_test, ota_password_display_test,

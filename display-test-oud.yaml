@@ -6,7 +6,8 @@
 # 2026-12-03 — bewaard als display-test-oud.yaml: het echte display-test is
 #   nu de deeltjesbol (display-test.yaml v0.8.0). Dit is het oude retro-
 #   dashboard, zelfde apparaatnaam en sleutel; installeer het alleen om terug
-#   te gaan. Verder ongewijzigd.
+#   te gaan. OTA heeft nu hetzelfde wachtwoord als display-test
+#   (ota_password_display_test), zodat terugzetten draadloos kan.
 # v0.4.5 — 2026-12-03 — THUIS/MENU op het grote Nu-speelt-scherm: geen
 #   flits van de wachtrij meer. Het grote scherm wordt verborgen in on_load
 #   van Thuis/Menu (als de overgang klaar is) i.p.v. na een vaste 300 ms.
@@ -240,6 +241,7 @@ api:
 
 ota:
   - platform: esphome
+    password: !secret ota_password_display_test   # zelfde als display-test, anders lukt draadloos terugzetten niet
     on_begin:
       then:
         - light.turn_off: display_backlight
