@@ -3,6 +3,19 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.7.1 — 2026-12-03 — reparaties uit de test:
+#   - beeldbuffers uitgelijnd op 64 bytes (de schermdriver kan anders blijven
+#     wachten als een kopie mislukt: hangen, watchdog, OTA-rollback);
+#   - lukt het reserveren van de buffers niet, dan gaat een tik gewoon naar de
+#     pagina (zonder animatie) in plaats van niets te doen;
+#   - tikken tijdens een overgang tellen niet meer (geen onzichtbare knoppen);
+#   - radiohoes bleef soms hangen na een nummerwissel (zoekvraag geweigerd):
+#     nu in een wachtrij;
+#   - niet meer bij elke tik het hele scherm opnieuw tekenen (geen zwarte flits
+#     over de bol);
+#   - tv 'aan' ook bij playing/paused (was binary_sensor); HOME pas na 4 s;
+#   - onbekend weer toont '--'; 0 W van het net is niet meer '100% zon';
+#     tekst 'van de zon' niet meer afgekapt.
 # v0.7.0 — 2026-12-03 — favorieten en verbeteringen uit de review.
 #   Muziek: knop 'favorieten' -> tegels met alle favoriete radiozenders en
 #     playlists uit Music Assistant (meest gespeeld eerst, max 60, scrollen),
@@ -168,9 +181,10 @@ esphome:
     - priority: -100
       then:
         - lambda: |-
-            id(bol_omzet) = (uint8_t *) heap_caps_malloc(720 * 720 * 3, MALLOC_CAP_SPIRAM);
-            id(bol_opvang) = (uint8_t *) heap_caps_malloc(720 * 720 * 3, MALLOC_CAP_SPIRAM);
-            id(bol_beeld) = (uint8_t *) heap_caps_malloc(720 * 720 * 3, MALLOC_CAP_SPIRAM);
+            // uitgelijnd op 64 bytes (cache-regel): de schermdriver kopieert hier rechtstreeks uit
+            id(bol_omzet) = (uint8_t *) heap_caps_aligned_alloc(64, 720 * 720 * 3, MALLOC_CAP_SPIRAM);
+            id(bol_opvang) = (uint8_t *) heap_caps_aligned_alloc(64, 720 * 720 * 3, MALLOC_CAP_SPIRAM);
+            id(bol_beeld) = (uint8_t *) heap_caps_aligned_alloc(64, 720 * 720 * 3, MALLOC_CAP_SPIRAM);
             if (!id(bol_omzet) || !id(bol_opvang) || !id(bol_beeld)) {
               ESP_LOGE("bol", "beeldbuffers MISLUKT");
             } else {
@@ -328,7 +342,8 @@ touchscreen:
             lv_indev_t *in = lv_indev_get_next(nullptr);
             if (in != nullptr) lv_indev_wait_release(in);
           }
-    - lvgl.resume:
+    # alleen hervatten als LVGL echt gepauzeerd was (hervatten tekent het hele scherm opnieuw)
+    - lambda: 'if (id(lvgl_main)->is_paused()) id(lvgl_main)->set_paused(false, false);'
     - light.turn_on:
         id: display_backlight
         brightness: 100%
@@ -1258,6 +1273,8 @@ text_sensor:
   - {platform: homeassistant, id: cl_mode, entity_id: climate.living_room, internal: true, on_value: {script.execute: cl_render}}
   - {platform: homeassistant, id: cl_actie, entity_id: climate.living_room, attribute: hvac_action, internal: true, on_value: {script.execute: cl_render}}
   - {platform: homeassistant, id: cl_preset, entity_id: climate.living_room, attribute: preset_mode, internal: true, on_value: {script.execute: cl_render}}
+  # tv-status: on / playing / paused = aan; off / standby / unavailable = uit
+  - {platform: homeassistant, id: tv_st, entity_id: media_player.bravia_tl2, internal: true, on_value: {script.execute: tv_render}}
   - {platform: homeassistant, id: tv_app, entity_id: media_player.bravia_tl2, attribute: app_id, internal: true, on_value: {script.execute: tv_render}}
   - {platform: homeassistant, id: weer_st, entity_id: weather.de_scholekster, internal: true, on_value: {script.execute: weer_render}}
   # 'Uur|toestand|temp;...' en 'Dag|toestand|min|max;...' (automatisering voor de displays)
@@ -1272,7 +1289,7 @@ binary_sensor:
   - {platform: homeassistant, id: lt_1, entity_id: light.keuken, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
   - {platform: homeassistant, id: lt_2, entity_id: light.eettafel, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
   - {platform: homeassistant, id: zw_laden, entity_id: binary_sensor.eettafel_zonwering_eettafel_opladen, internal: true, on_state: {script.execute: zw_render}}
-  - {platform: homeassistant, id: tv_aan, entity_id: media_player.bravia_tl2, internal: true, trigger_on_initial_state: true, on_state: {script.execute: tv_render}}
+
 
 # ---------------------------------------------------------------- scripts
 script:
@@ -1409,7 +1426,8 @@ script:
 
   # ---- radio: hoes van het huidige nummer opzoeken via iTunes (zoals op het oude display)
   - id: rad_lookup
-    mode: single
+    mode: queued      # een nieuwe zoekvraag tijdens de vorige wordt daarna gedaan (niet geweigerd)
+    max_runs: 3
     then:
       - http_request.get:
           url: !lambda |-
@@ -2083,7 +2101,8 @@ script:
             {"disney", "DISNEY+", 0x08143C, 0xE6F0FF}, {"spotify", "SPOTIFY", 0x0A0A0A, 0x1ED760},
             {"kpn", "KPN", 0x000000, 0x00C850}, {"hbo", "HBO MAX", 0x0A0A1E, 0xAA8CFF}, {"wbd", "HBO MAX", 0x0A0A1E, 0xAA8CFF},
             {"videoland", "VIDEOLAND", 0x000000, 0xE4003A}, {"youtube", "YOUTUBE", 0x000000, 0xFF2020}};
-          bool on = id(tv_aan).state;
+          const std::string &ts = id(tv_st).state;
+          bool on = !(ts.empty() || ts == "off" || ts == "standby" || ts == "unavailable" || ts == "unknown");
           const A *hit = nullptr;
           if (on) {
             std::string a = id(tv_app).state;
@@ -2113,7 +2132,9 @@ script:
     then:
       - if:
           condition:
-            lambda: 'return id(tv_aan).state;'
+            lambda: |-
+              const std::string &ts = id(tv_st).state;
+              return !(ts.empty() || ts == "off" || ts == "standby" || ts == "unavailable" || ts == "unknown");
           then:
             - homeassistant.action:
                 action: media_player.turn_off
@@ -2124,6 +2145,7 @@ script:
                 action: media_player.turn_on
                 data:
                   entity_id: media_player.bravia_tl2
+            - delay: 4s      # tv eerst laten opstarten
             - homeassistant.action:
                 action: remote.send_command
                 data:
@@ -2171,7 +2193,8 @@ script:
 
           // nu
           const W *nu = zoek(id(weer_st).state);
-          std::string nl = nu ? nu->nl : id(weer_st).state;
+          std::string ws = id(weer_st).state;
+          std::string nl = nu ? nu->nl : ((ws.empty() || ws == "unavailable" || ws == "unknown") ? std::string("--") : ws);
           const char *ic = nu ? nu->ic : "${w_cloudy}";
           float t = id(weer_t).state;
           std::string g1 = graden(t, true), g0 = graden(t, false);
@@ -2278,7 +2301,7 @@ script:
           if (std::isnan(pv) || pv < 0) pv = 0;
           float zon = 0.0f;
           if (ok) {
-            if (p1 <= 0.0f) zon = 1.0f;                       // we leveren terug: alles van de zon
+            if (p1 < 0.0f) zon = 1.0f;                        // we leveren terug: alles van de zon
             else { float verbruik = p1 + pv; zon = verbruik > 1.0f ? pv / verbruik : 0.0f; }
             if (zon < 0.0f) zon = 0.0f;
             if (zon > 1.0f) zon = 1.0f;
@@ -2296,7 +2319,7 @@ script:
           lv_label_set_text(id(th_rij_str), w);
           lv_label_set_text(id(th_rij_str_naam), (ok && p1 < 0) ? "terug naar net" : "van het net");
           // energiescherm: zon -> huis <- net
-          char zw[16], hw[16], nw[16], zp[48];
+          char zw[16], hw[16], nw[16], zp[64];
           snprintf(zw, sizeof(zw), "%d W", (int) lroundf(pv));
           if (ok) snprintf(hw, sizeof(hw), "%d W", (int) lroundf(fmaxf(0.0f, p1 + pv))); else snprintf(hw, sizeof(hw), "-- W");
           snprintf(nw, sizeof(nw), "%s", w);
@@ -2404,7 +2427,12 @@ interval:
           int fase = id(bol_fase);
           if (fase == 2) return;                // LVGL-pagina's: LVGL tekent
           if (fase == 0 && (id(lvgl_main)->is_paused() || !id(display_backlight).current_values.is_on())) return;   // scherm uit
-          if (!id(bol_beeld) || !id(bol_opvang)) return;
+          if (!id(bol_beeld) || !id(bol_opvang)) {
+            // geen beeldbuffers: geen animatie, maar wel gewoon naar de pagina
+            if (fase == 4) { id(lvgl_main)->show_page(id(bol_doel), LV_SCREEN_LOAD_ANIM_NONE, 0); id(bol_fase) = 2; }
+            else if (fase == 5) { id(lvgl_main)->show_page(id(page_bol)->index, LV_SCREEN_LOAD_ANIM_NONE, 0); id(bol_fase) = 0; }
+            return;
+          }
 
           // vaste maten uit de mockup
           constexpr float CX = 360.0f, CY = 340.0f, R = 230.0f;
@@ -2427,7 +2455,7 @@ interval:
           static uint32_t *vlek = nullptr;
           static int nvlek = -1;
           if (d == nullptr) {
-            d = (uint8_t *) heap_caps_malloc(W * H * 3, MALLOC_CAP_SPIRAM);
+            d = (uint8_t *) heap_caps_aligned_alloc(64, (W * H * 3 + 63) & ~63, MALLOC_CAP_SPIRAM);
             vlek = (uint32_t *) malloc((MAXN * 5 + 1200) * sizeof(uint32_t));
             if (d == nullptr || vlek == nullptr) { ESP_LOGE("bol", "geheugen bol MISLUKT"); return; }
           }
@@ -2512,8 +2540,11 @@ interval:
           };
 
           // ---------------- start uiteenspatten
+          // tijdens een overgang telt aanraken niet (anders raak je onzichtbare knoppen)
+          auto aanraken = [](bool aan) { lv_indev_t *in = lv_indev_get_next(nullptr); if (in) lv_indev_enable(in, aan); };
           if (fase == 4) {
             { lv_indev_t *in = lv_indev_get_next(nullptr); if (in) lv_indev_wait_release(in); }
+            aanraken(false);
             id(lvgl_main)->show_page(id(bol_doel), LV_SCREEN_LOAD_ANIM_NONE, 0);
             opvangen();
             const float tx = id(bol_tx), ty = id(bol_ty);
@@ -2535,6 +2566,7 @@ interval:
           }
           // ---------------- start terug naar de bol
           else if (fase == 5) {
+            aanraken(false);
             opvangen();                         // de pagina zoals hij nu is
             id(lvgl_main)->show_page(id(page_bol)->index, LV_SCREEN_LOAD_ANIM_NONE, 0);
             for (int i = 0; i < n; i++) {
@@ -2621,6 +2653,7 @@ interval:
               ESP_LOGI("bol", "%s: %u beelden in %.0f ms (%.0f fps)", fase == 1 ? "uiteenspatten" : "terug",
                        (unsigned) ov_beelden, echt * 1000.0f, ov_beelden / echt);
               teken(true);
+              aanraken(true);
               lv_obj_t *scr = lv_screen_active();
               if (fase == 1) {
                 lv_obj_invalidate(scr);         // de pagina: zelfde beeld, nu door LVGL
@@ -4046,11 +4079,16 @@ lvgl:
             width: 248
             height: 88
             on_click:
-              - homeassistant.action:
-                  action: climate.set_hvac_mode
-                  data:
-                    entity_id: climate.living_room
-                    hvac_mode: !lambda 'return std::string(id(cl_mode).state == "heat" ? "off" : "heat");'
+              # alleen als de thermostaat bekend is (bij 'unavailable' niets doen)
+              - if:
+                  condition:
+                    lambda: 'return id(cl_mode).state == "heat" || id(cl_mode).state == "off";'
+                  then:
+                    - homeassistant.action:
+                        action: climate.set_hvac_mode
+                        data:
+                          entity_id: climate.living_room
+                          hvac_mode: !lambda 'return std::string(id(cl_mode).state == "heat" ? "off" : "heat");'
             widgets:
               - label: {id: kl_mode_ic, x: 20, align: LEFT_MID, text: "${i_vuur}", text_font: i24, text_color: 0xEDEDED}
               - label: {id: kl_mode_lbl, x: 56, align: LEFT_MID, text: "verwarming", text_font: f_s14, text_color: 0xEDEDED}
