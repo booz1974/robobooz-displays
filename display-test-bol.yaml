@@ -3,6 +3,13 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.2.0 — 2026-12-03 — snelle doorgifte naar het scherm: LVGL tekent in
+#   16-bit, het paneel staat op 24-bit. Daardoor zette ESPHome elke pixel
+#   los om (141 ms per beeld, ook bij 400 puntjes). Nu zet een eigen
+#   flush-functie het blok in één lus om naar 24-bit (b,g,r) en geeft het in
+#   één keer door aan de snelle kopieerroute van de driver. Paneel en
+#   kleuren blijven precies zoals ze waren (nog steeds 24-bit).
+#   Extra: 1,5 MB omzetbuffer in PSRAM.
 # v0.1.0 — 2026-12-03 — eerste proef voor de nieuwe stijl (mockup "Rust:
 #   deeltjesbol"): een bol van 650 lichtpuntjes die langzaam draait en
 #   een beetje knikt, op zwart, met de tijd linksonder.
@@ -65,6 +72,32 @@ esphome:
             lv_display_add_event_cb(d, [](lv_event_t *e) {
               id(bol_klaar) = true;
             }, LV_EVENT_REFR_READY, nullptr);
+            // snelle doorgifte LVGL (16-bit) -> paneel (24-bit, b,g,r)
+            static uint8_t *omzet = (uint8_t *) heap_caps_malloc(720 * 720 * 3, MALLOC_CAP_SPIRAM);
+            static uint8_t r5[32], g6[64];
+            for (int i = 0; i < 32; i++) r5[i] = (i << 3) | (i >> 2);
+            for (int i = 0; i < 64; i++) g6[i] = (i << 2) | (i >> 4);
+            if (omzet == nullptr) {
+              ESP_LOGE("bol", "omzetbuffer MISLUKT: blijft de trage route van ESPHome");
+            } else {
+              lv_display_set_flush_cb(d, [](lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
+                if (!id(lvgl_main)->is_paused()) {
+                  const int w = a->x2 - a->x1 + 1, h = a->y2 - a->y1 + 1;
+                  const uint16_t *src = (const uint16_t *) px;
+                  uint8_t *dst = omzet;
+                  for (int i = w * h; i > 0; i--) {
+                    uint16_t c = *src++;
+                    dst[0] = r5[c & 0x1F];          // blauw
+                    dst[1] = g6[(c >> 5) & 0x3F];   // groen
+                    dst[2] = r5[c >> 11];           // rood
+                    dst += 3;
+                  }
+                  static_cast<display::Display *>(id(my_display))
+                      ->draw_pixels_at(a->x1, a->y1, w, h, omzet, display::COLOR_BITNESS_888, false);
+                }
+                lv_display_flush_ready(disp);
+              });
+            }
             ESP_LOGI("bol", "PSRAM vrij %u KB, intern RAM vrij %u KB",
                      (unsigned) (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
                      (unsigned) (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
