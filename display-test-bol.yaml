@@ -3,6 +3,9 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.7.2 — 2026-12-03 — bouwfout: lv_image_cache_drop bestaat niet in de
+#   LVGL-headers van ESPHome; niet nodig (beeldcache staat uit), nu eerst de
+#   bron loskoppelen en dan de nieuwe hoes zetten.
 # v0.7.1 — 2026-12-03 — reparaties uit de test:
 #   - beeldbuffers uitgelijnd op 64 bytes (de schermdriver kan anders blijven
 #     wachten als een kopie mislukt: hangen, watchdog, OTA-rollback);
@@ -818,7 +821,7 @@ image:
                 dst[y * D + x] = (uint16_t) (((r / n) << 11) | ((g / n) << 5) | (b / n));
               }
             }
-            lv_image_cache_drop(&d);
+            lv_image_set_src(obj, nullptr);   // eerst los, zodat LVGL de nieuwe inhoud zeker tekent
             memset(&d, 0, sizeof(d));
             d.header.magic = LV_IMAGE_HEADER_MAGIC;
             d.header.cf = LV_COLOR_FORMAT_RGB565;
