@@ -3,6 +3,8 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.6.5 — 2026-12-03 — bolscherm: naast het wattage van STROOM NU de kosten
+#   van vandaag (sensor.energiekosten_vandaag), bv. '€ 3,29 kosten vandaag'.
 # v0.6.4 — 2026-12-03 — bolscherm: tik op de stroom (linksboven) = direct naar
 #   Energie (ook de legenda linksonder), op de thermostaat (rechtsboven) = direct naar Klimaat, op de
 #   muziek (rechtsonder) = Muziek, elders = Thuis.
@@ -1628,6 +1630,7 @@ script:
           };
           auto zet = [](lv_obj_t *l, const std::string &t) { lv_label_set_text(l, t.c_str()); };
           zet(id(en_d_tot), fmt(id(en_kost_d).state, "€ %.2f"));
+          zet(id(bol_kost), fmt(id(en_kost_d).state, "€ %.2f"));
           zet(id(en_d_str), fmt(id(en_str_d).state, "€ %.2f"));
           zet(id(en_d_gas), fmt(id(en_gas_d).state, "€ %.2f"));
           zet(id(en_d_zon), fmt(id(en_zon_d).state, "%.1f kWh"));
@@ -2155,7 +2158,10 @@ lvgl:
         # stroom nu (boven het vierkant van de bol)
         - label: {x: 36, y: 22, text: "STROOM NU", text_font: f_s13, text_color: 0x8C8C8C}
         - label: {id: bol_str_w, x: 36, y: 40, text: "-- W", text_font: f_s30, text_color: 0xEDEDED}
-        - label: {id: bol_str_r, x: 36, y: 80, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+        - label: {id: bol_str_r, x: 36, y: 84, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+        # kosten van vandaag naast het wattage
+        - label: {id: bol_kost, x: 182, y: 44, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+        - label: {x: 182, y: 66, text: "kosten vandaag", text_font: f_s13, text_color: 0x8C8C8C}
         # thermostaat (rechtsboven, tegenhanger van STROOM NU)
         - label: {x: -36, y: 22, align: TOP_RIGHT, text: "BINNEN", text_font: f_s13, text_color: 0x8C8C8C}
         - label: {id: bol_kl_temp, x: -36, y: 40, align: TOP_RIGHT, text: "--°", text_font: f_s30, text_color: 0xEDEDED}
