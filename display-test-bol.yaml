@@ -1,0 +1,720 @@
+# =====================================================================
+# ROBOBOOZ - proef: draaiende deeltjesbol
+# Ontwerp en bouw: Jeroen van Sonsbeek
+#
+# display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.1.0 — 2026-12-03 — eerste proef voor de nieuwe stijl (mockup "Rust:
+#   deeltjesbol"): een bol van 650 lichtpuntjes die langzaam draait en
+#   een beetje knikt, op zwart, met de tijd linksonder.
+#   Doel: zien of dit soepel loopt op de P4 en hoeveel puntjes kunnen.
+#
+# Wat dit is: een LOSSE testfirmware met dezelfde apparaatnaam en sleutel
+#   als display-test. Flash je hem, dan is het dashboard (display-test.yaml
+#   v0.4.4) even weg; terugzetten = display-test.yaml weer installeren.
+#   Geen geluid, geen dashboard, geen HA-acties.
+#
+# Hoe het tekent: één LVGL-canvas van 720x720 (RGB565, ~1 MB in PSRAM).
+#   Elke beeldwissel: vierkant rond de bol (474x474) zwart maken, alle
+#   puntjes 3D draaien en als 1, 2x2 of plusje (3x3) neerzetten; voorkant
+#   groter en lichter, achterkant klein en donker. Alleen dat vierkant
+#   wordt ververst. Een nieuw beeld begint pas als het vorige op het
+#   scherm staat (geen opgestapeld werk). De draaihoek volgt de klok, dus
+#   de snelheid blijft gelijk, ook als het aantal beelden per seconde zakt.
+#
+# Meten (linksboven op het scherm en in HA):
+#   fps        = beelden per seconde die echt op het scherm komen
+#   tekenen    = tijd voor het berekenen en neerzetten van de puntjes (ms)
+#   scherm     = tijd die LVGL nodig heeft om het vierkant naar het
+#                scherm te sturen (ms)
+#   Vuistregel: 25+ fps voelt soepel, 30+ is mooi.
+#
+# Bediening:
+#   Tik op het scherm = volgende stap aantal puntjes: 400 / 650 / 1000 / 1500.
+#   In HA (ESPHome -> display-test): 'Bol aantal deeltjes' (200-1500),
+#   'Bol draaisnelheid' (graden per seconde, standaard 24 = rondje in 15 s),
+#   'Bol meetwaarden tonen' (de regel linksboven aan/uit),
+#   sensoren 'Bol fps', 'Bol tekentijd', 'Bol schermtijd'.
+#
+# Hardware: overgenomen uit display-test.yaml v0.4.4 (JD9365DA-paneel
+#   CUSTOM 24-bit, GT911 touch, backlight GPIO33 + PWM GPIO26,
+#   wifi via ESP32-C6, P4 rev3.2). Geluidsdeel weggelaten.
+# secrets.yaml: wifi_ssid, wifi_password, api_key_display_test.
+# =====================================================================
+
+esphome:
+  name: display-test
+  friendly_name: Display Test
+  min_version: 2025.7.0
+  on_boot:
+    # na het aanmaken van LVGL: canvas zwart en meetpunten aan LVGL koppelen
+    - priority: -100
+      then:
+        - lambda: |-
+            lv_canvas_fill_bg(id(bol), lv_color_hex(0x000000), LV_OPA_COVER);
+            lv_display_t *d = lv_display_get_default();
+            // begin van het tekenwerk van LVGL (alleen als er iets te verversen is)
+            lv_display_add_event_cb(d, [](lv_event_t *e) {
+              id(bol_t_render_start) = micros();
+            }, LV_EVENT_RENDER_START, nullptr);
+            // beeld klaar en naar het scherm gestuurd
+            lv_display_add_event_cb(d, [](lv_event_t *e) {
+              id(bol_frames) += 1;
+              id(bol_scherm_us_som) += micros() - id(bol_t_render_start);
+            }, LV_EVENT_RENDER_READY, nullptr);
+            // einde van elke verversronde: volgend bolbeeld mag getekend worden
+            lv_display_add_event_cb(d, [](lv_event_t *e) {
+              id(bol_klaar) = true;
+            }, LV_EVENT_REFR_READY, nullptr);
+            ESP_LOGI("bol", "PSRAM vrij %u KB, intern RAM vrij %u KB",
+                     (unsigned) (heap_caps_get_free_size(MALLOC_CAP_SPIRAM) / 1024),
+                     (unsigned) (heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024));
+
+# ---------------------------------------------------------------- hardware
+# Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (overgenomen uit display-test v0.2.0)
+# Geen components/robobooz_build: die compileroptie (-mauto-litpools) is alleen
+# voor de ESP32-S3 (Xtensa); de P4 (RISC-V) heeft hem niet nodig.
+esp32:
+  variant: esp32p4
+  engineering_sample: false   # chip P4 rev3.2
+  flash_size: 32MB
+  cpu_frequency: 360MHz
+  # opstarten (alle LVGL-pagina's aanmaken) duurt langer dan de standaard 5 s
+  watchdog_timeout: 30s
+  framework:
+    type: esp-idf
+    advanced:
+      enable_idf_experimental_features: true
+      # grotere stapel voor de hoofdtaak (standaard 8 KB): het aanmaken van alle pagina's
+      # in één keer liet hem op de woonkamer overlopen
+      loop_task_stack_size: 16384
+    sdkconfig_options:
+      # gewone malloc/new mag PSRAM gebruiken; kleine allocaties blijven intern
+      CONFIG_SPIRAM_USE_MALLOC: y
+      CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL: "512"
+      CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL: "49152"
+      # https (iTunes-hoesjes e.d.) mag zijn geheugen uit het PSRAM halen
+      CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC: y
+      # TLS-buffers alleen vasthouden zolang een verbinding ze nodig heeft
+      CONFIG_MBEDTLS_DYNAMIC_BUFFER: y
+
+psram:
+  speed: 200MHz
+
+preferences:
+  flash_write_interval: 5min
+
+logger:
+  level: INFO
+  hardware_uart: UART0
+
+api:
+  encryption:
+    key: !secret api_key_display_test
+
+ota:
+  - platform: esphome
+    on_begin:
+      then:
+        - light.turn_off: display_backlight
+        - lvgl.pause:
+
+# ---------- Wifi 6 via ESP32-C6 (SDIO) ----------
+esp32_hosted:
+  variant: ESP32C6
+  reset_pin: GPIO54
+  cmd_pin: GPIO19
+  clk_pin: GPIO18
+  d0_pin: GPIO14
+  d1_pin: GPIO15
+  d2_pin: GPIO16
+  d3_pin: GPIO17
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# (C6-firmware-update weggelaten: staat in display-test.yaml)
+
+# ---------- Voeding ----------
+esp_ldo:
+  - channel: 3        # MIPI DSI PHY
+    voltage: 2.5V
+  - channel: 4        # paneel/SD 3.3V (Waveshare BSP: bsp_enable_ldo_vo4)
+    voltage: passthrough
+
+# ---------- Backlight ----------
+# BL_EN = GPIO33 (boost enable, schakelaar staat in switch: onderaan),
+# BL_PWM = GPIO26 (inverted, bevestigd)
+output:
+  - platform: ledc
+    id: gpio_backlight_pwm
+    pin: GPIO26
+    inverted: true
+    frequency: 5kHz
+
+light:
+  - platform: monochromatic
+    output: gpio_backlight_pwm
+    name: Schermverlichting
+    id: display_backlight
+    restore_mode: ALWAYS_ON
+    default_transition_length: 400ms
+
+# ---------- Touch ----------
+i2c:
+  - id: touch_bus
+    sda: GPIO7
+    scl: GPIO8
+    frequency: 400kHz
+
+touchscreen:
+  platform: gt911
+  id: my_touchscreen
+  display: my_display
+  i2c_id: touch_bus
+  on_touch:
+    # scherm gedimd/uit: deze tik alleen om wakker te maken (LVGL negeert hem tot loslaten)
+    - lambda: |-
+          auto &bl = id(display_backlight).current_values;
+          bool slaap = !bl.is_on() || bl.get_brightness() < 0.99f || id(lvgl_main)->is_paused();
+          if (slaap) {
+            lv_indev_t *in = lv_indev_get_next(nullptr);
+            if (in != nullptr) lv_indev_wait_release(in);
+          }
+    - lvgl.resume:
+    - light.turn_on:
+        id: display_backlight
+        brightness: 100%
+
+
+# ---------- Scherm: JD9365DA "8904ANT" 720x720 ----------
+display:
+  - platform: mipi_dsi
+    id: my_display
+    model: CUSTOM
+    dimensions:
+      width: 720
+      height: 720
+    reset_pin: GPIO27
+    color_order: rgb
+    pixel_mode: 24bit
+    color_depth: 24
+    pclk_frequency: 34.2857143MHz
+    lane_bit_rate: 480Mbps
+    lanes: 2
+    hsync_pulse_width: 24
+    hsync_back_porch: 30
+    hsync_front_porch: 30
+    vsync_pulse_width: 2
+    vsync_back_porch: 16
+    vsync_front_porch: 12
+    update_interval: never
+    auto_clear_enabled: false
+    init_sequence:
+      - [0xE0, 0x00]
+      - [0xE1, 0x93]
+      - [0xE2, 0x65]
+      - [0xE3, 0xF8]
+      - [0x80, 0x01]
+      - [0xE0, 0x01]
+      - [0x00, 0x00]
+      - [0x01, 0x85]
+      - [0x03, 0x00]
+      - [0x04, 0x73]
+      - [0x17, 0x00]
+      - [0x18, 0xBF]
+      - [0x19, 0x00]
+      - [0x1A, 0x00]
+      - [0x1B, 0xBF]
+      - [0x1C, 0x00]
+      - [0x1F, 0x7E]
+      - [0x20, 0x24]
+      - [0x21, 0x24]
+      - [0x22, 0x4E]
+      - [0x24, 0xFE]
+      - [0x37, 0x09]
+      - [0x38, 0x04]
+      - [0x3C, 0x76]
+      - [0x3D, 0xFF]
+      - [0x3E, 0xFF]
+      - [0x3F, 0x7F]
+      - [0x40, 0x04]
+      - [0x41, 0x5A]
+      - [0x44, 0x11]
+      - [0x55, 0x02]
+      - [0x56, 0x01]
+      - [0x57, 0x69]
+      - [0x58, 0x09]
+      - [0x59, 0xEA]
+      - [0x5A, 0x1E]
+      - [0x5B, 0x1E]
+      - [0x5D, 0x78]
+      - [0x5E, 0x64]
+      - [0x5F, 0x54]
+      - [0x60, 0x48]
+      - [0x61, 0x43]
+      - [0x62, 0x35]
+      - [0x63, 0x3A]
+      - [0x64, 0x24]
+      - [0x65, 0x3D]
+      - [0x66, 0x3C]
+      - [0x67, 0x3C]
+      - [0x68, 0x5C]
+      - [0x69, 0x4D]
+      - [0x6A, 0x56]
+      - [0x6B, 0x49]
+      - [0x6C, 0x45]
+      - [0x6D, 0x37]
+      - [0x6E, 0x25]
+      - [0x6F, 0x0F]
+      - [0x70, 0x78]
+      - [0x71, 0x64]
+      - [0x72, 0x54]
+      - [0x73, 0x48]
+      - [0x74, 0x43]
+      - [0x75, 0x35]
+      - [0x76, 0x3A]
+      - [0x77, 0x24]
+      - [0x78, 0x3D]
+      - [0x79, 0x3C]
+      - [0x7A, 0x3C]
+      - [0x7B, 0x5C]
+      - [0x7C, 0x4D]
+      - [0x7D, 0x56]
+      - [0x7E, 0x49]
+      - [0x7F, 0x45]
+      - [0x80, 0x37]
+      - [0x81, 0x25]
+      - [0x82, 0x0F]
+      - [0xE0, 0x02]
+      - [0x00, 0x35]
+      - [0x01, 0x5F]
+      - [0x02, 0x40]
+      - [0x03, 0x42]
+      - [0x04, 0x5F]
+      - [0x05, 0x17]
+      - [0x06, 0x18]
+      - [0x07, 0x5E]
+      - [0x08, 0x48]
+      - [0x09, 0x4A]
+      - [0x0A, 0x44]
+      - [0x0B, 0x46]
+      - [0x0C, 0x5F]
+      - [0x0D, 0x5F]
+      - [0x0E, 0x5F]
+      - [0x0F, 0x5F]
+      - [0x10, 0x5F]
+      - [0x11, 0x5F]
+      - [0x12, 0x5F]
+      - [0x13, 0x5F]
+      - [0x14, 0x5F]
+      - [0x15, 0x5F]
+      - [0x16, 0x35]
+      - [0x17, 0x5F]
+      - [0x18, 0x41]
+      - [0x19, 0x43]
+      - [0x1A, 0x5F]
+      - [0x1B, 0x17]
+      - [0x1C, 0x18]
+      - [0x1D, 0x5E]
+      - [0x1E, 0x49]
+      - [0x1F, 0x4B]
+      - [0x20, 0x45]
+      - [0x21, 0x47]
+      - [0x22, 0x5F]
+      - [0x23, 0x5F]
+      - [0x24, 0x5F]
+      - [0x25, 0x5F]
+      - [0x26, 0x5F]
+      - [0x27, 0x5F]
+      - [0x28, 0x5F]
+      - [0x29, 0x5F]
+      - [0x2A, 0x5F]
+      - [0x2B, 0x5F]
+      - [0x2C, 0x35]
+      - [0x2D, 0x5E]
+      - [0x2E, 0x43]
+      - [0x2F, 0x41]
+      - [0x30, 0x5F]
+      - [0x31, 0x17]
+      - [0x32, 0x18]
+      - [0x33, 0x5F]
+      - [0x34, 0x47]
+      - [0x35, 0x45]
+      - [0x36, 0x4B]
+      - [0x37, 0x49]
+      - [0x38, 0x5F]
+      - [0x39, 0x5F]
+      - [0x3A, 0x5F]
+      - [0x3B, 0x5F]
+      - [0x3C, 0x5F]
+      - [0x3D, 0x5F]
+      - [0x3E, 0x5F]
+      - [0x3F, 0x5F]
+      - [0x40, 0x5F]
+      - [0x41, 0x5F]
+      - [0x42, 0x35]
+      - [0x43, 0x5E]
+      - [0x44, 0x42]
+      - [0x45, 0x40]
+      - [0x46, 0x5F]
+      - [0x47, 0x17]
+      - [0x48, 0x18]
+      - [0x49, 0x5F]
+      - [0x4A, 0x46]
+      - [0x4B, 0x44]
+      - [0x4C, 0x4A]
+      - [0x4D, 0x48]
+      - [0x4E, 0x5F]
+      - [0x4F, 0x5F]
+      - [0x50, 0x5F]
+      - [0x51, 0x5F]
+      - [0x52, 0x5F]
+      - [0x53, 0x5F]
+      - [0x54, 0x5F]
+      - [0x55, 0x5F]
+      - [0x56, 0x5F]
+      - [0x57, 0x5F]
+      - [0x58, 0x40]
+      - [0x59, 0x00]
+      - [0x5A, 0x00]
+      - [0x5B, 0x30]
+      - [0x5C, 0x07]
+      - [0x5D, 0x30]
+      - [0x5E, 0x01]
+      - [0x5F, 0x02]
+      - [0x60, 0x40]
+      - [0x61, 0x01]
+      - [0x62, 0x02]
+      - [0x63, 0x06]
+      - [0x64, 0x68]
+      - [0x65, 0x42]
+      - [0x66, 0xE5]
+      - [0x67, 0x73]
+      - [0x68, 0x0B]
+      - [0x69, 0x06]
+      - [0x6A, 0x68]
+      - [0x6B, 0x08]
+      - [0x6C, 0x00]
+      - [0x6D, 0x08]
+      - [0x6E, 0x08]
+      - [0x6F, 0x08]
+      - [0x70, 0x00]
+      - [0x71, 0x00]
+      - [0x72, 0x06]
+      - [0x73, 0x68]
+      - [0x74, 0x00]
+      - [0x75, 0xF8]
+      - [0x76, 0x00]
+      - [0x77, 0xAA]
+      - [0x78, 0xDF]
+      - [0x79, 0xE1]
+      - [0x7A, 0x06]
+      - [0x7B, 0x00]
+      - [0x7C, 0x00]
+      - [0x7D, 0x03]
+      - [0x7E, 0x7B]
+      - [0x81, 0x20]
+      - [0x83, 0xD6]
+      - [0xE0, 0x00]
+      - [0xE6, 0x02]
+      - [0xE7, 0x02]
+      - [0x11]
+      - delay 120ms
+      - [0x29]
+      - delay 20ms
+
+
+time:
+  - platform: homeassistant
+    id: system_time
+
+# ---------------------------------------------------------------- bol
+font:
+  - file: "gfonts://JetBrains Mono"
+    id: f_tijd
+    size: 45
+  - file: "gfonts://JetBrains Mono"
+    id: f_klein
+    size: 18
+
+globals:
+  - id: bol_klaar          # vorige beeld staat op het scherm
+    type: bool
+    initial_value: "true"
+  - id: bol_frames         # beelden op het scherm (teller per seconde)
+    type: uint32_t
+    initial_value: "0"
+  - id: bol_t_render_start
+    type: uint32_t
+    initial_value: "0"
+  - id: bol_scherm_us_som  # som schermtijd (µs) in deze seconde
+    type: uint32_t
+    initial_value: "0"
+  - id: bol_teken_us_som   # som tekentijd (µs) in deze seconde
+    type: uint32_t
+    initial_value: "0"
+  - id: bol_teken_n
+    type: uint32_t
+    initial_value: "0"
+  - id: bol_fps
+    type: float
+    initial_value: "0"
+  - id: bol_teken_ms
+    type: float
+    initial_value: "0"
+  - id: bol_scherm_ms
+    type: float
+    initial_value: "0"
+
+number:
+  - platform: template
+    id: n_deeltjes
+    name: "Bol aantal deeltjes"
+    icon: mdi:dots-hexagon
+    min_value: 200
+    max_value: 1500
+    step: 50
+    initial_value: 650
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: n_snelheid
+    name: "Bol draaisnelheid"
+    icon: mdi:rotate-3d-variant
+    unit_of_measurement: "°/s"
+    min_value: 0
+    max_value: 90
+    step: 1
+    initial_value: 24
+    optimistic: true
+    restore_value: true
+    entity_category: config
+
+switch:
+  # BL_EN = GPIO33: boost van de schermverlichting aan (uit display-test v0.2.0)
+  - platform: gpio
+    id: backlight_enable
+    name: "Backlight enable"
+    pin: GPIO33
+    restore_mode: ALWAYS_ON
+  - platform: template
+    id: sw_meten
+    name: "Bol meetwaarden tonen"
+    icon: mdi:speedometer
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+    on_turn_on:
+      - lvgl.widget.show: lbl_meet
+    on_turn_off:
+      - lvgl.widget.hide: lbl_meet
+
+sensor:
+  - platform: template
+    name: "Bol fps"
+    icon: mdi:animation-play
+    unit_of_measurement: "fps"
+    accuracy_decimals: 1
+    update_interval: 5s
+    lambda: 'return id(bol_fps);'
+  - platform: template
+    name: "Bol tekentijd"
+    icon: mdi:timer-outline
+    unit_of_measurement: "ms"
+    accuracy_decimals: 2
+    update_interval: 5s
+    lambda: 'return id(bol_teken_ms);'
+  - platform: template
+    name: "Bol schermtijd"
+    icon: mdi:timer-outline
+    unit_of_measurement: "ms"
+    accuracy_decimals: 2
+    update_interval: 5s
+    lambda: 'return id(bol_scherm_ms);'
+
+interval:
+  # ---- één beeld van de bol (zo vaak als LVGL het bijhoudt, max ~60/s)
+  - interval: 16ms
+    then:
+      - lambda: |-
+          if (!id(bol_klaar)) return;           // vorige beeld nog onderweg
+
+          // vaste maten uit de mockup
+          constexpr float CX = 360.0f, CY = 340.0f, R = 230.0f;
+          constexpr int X0 = 123, X1 = 597, Y0 = 103, Y1 = 577;   // vierkant rond de bol (474x474)
+          constexpr int MAXN = 1500;
+          constexpr float KLEUR = 237.0f;       // #EDEDED
+
+          static float ux[MAXN], uy[MAXN], uz[MAXN];
+          static int gebouwd = 0;
+          static float hoek = 0.0f, t_tot = 0.0f;
+          static uint32_t vorige_us = 0;
+          static uint16_t grijs[256];
+          static bool lut = false;
+
+          if (!lut) {                           // grijstinten als RGB565
+            for (int v = 0; v < 256; v++)
+              grijs[v] = ((v >> 3) << 11) | ((v >> 2) << 5) | (v >> 3);
+            lut = true;
+          }
+
+          int n = (int) id(n_deeltjes).state;
+          if (n < 50) n = 50;
+          if (n > MAXN) n = MAXN;
+          if (n != gebouwd) {                   // gelijk verdeelde punten (Fibonacci-bol)
+            const float ga = 3.14159265f * (3.0f - sqrtf(5.0f));
+            for (int i = 0; i < n; i++) {
+              float y = 1.0f - (i / (float) (n - 1)) * 2.0f;
+              float r = sqrtf(1.0f - y * y);
+              float t = ga * i;
+              ux[i] = cosf(t) * r; uy[i] = y; uz[i] = sinf(t) * r;
+            }
+            gebouwd = n;
+          }
+
+          uint32_t nu = micros();
+          float dt = vorige_us ? (nu - vorige_us) / 1e6f : 0.0f;
+          vorige_us = nu;
+          if (dt > 0.1f) dt = 0.1f;
+          t_tot += dt;
+          hoek += id(n_snelheid).state * 0.01745329f * dt;
+          if (hoek > 6.2831853f) hoek -= 6.2831853f;
+          float knik = 0.35f + 0.06f * sinf(t_tot * 0.35f);   // langzaam knikken
+
+          uint32_t t0 = micros();
+          lv_draw_buf_t *db = lv_canvas_get_draw_buf(id(bol));
+          uint16_t *buf = (uint16_t *) db->data;
+          const int stride = db->header.stride / 2;
+
+          for (int y = Y0; y < Y1; y++)
+            memset(&buf[y * stride + X0], 0, (X1 - X0) * 2);
+
+          const float ca = cosf(hoek), sa = sinf(hoek), ct = cosf(knik), st = sinf(knik);
+          for (int i = 0; i < n; i++) {
+            float x = ux[i] * ca + uz[i] * sa;
+            float z = -ux[i] * sa + uz[i] * ca;
+            float y2 = uy[i] * ct - z * st;
+            float z2 = uy[i] * st + z * ct;            // -1 = achter, +1 = voor
+            int sx = (int) (CX + x * R);
+            int sy = (int) (CY + y2 * R);
+            int v = (int) ((0.18f + (z2 + 1.0f) * 0.41f) * KLEUR);
+            if (v > 255) v = 255;
+            uint16_t c = grijs[v];
+            uint16_t *p = &buf[sy * stride + sx];
+            // lichtste wint: overlappende puntjes worden niet donkerder
+            #define ZET(q) do { if (c > *(q)) *(q) = c; } while (0)
+            if (z2 < -0.3f) {                          // achterkant: 1 pixel
+              ZET(p);
+            } else if (z2 < 0.45f) {                   // midden: 2x2
+              ZET(p); ZET(p + 1); ZET(p + stride); ZET(p + stride + 1);
+            } else {                                   // voorkant: plusje 3x3
+              ZET(p); ZET(p - 1); ZET(p + 1); ZET(p - stride); ZET(p + stride);
+            }
+            #undef ZET
+          }
+
+          lv_area_t a = { X0, Y0, X1 - 1, Y1 - 1 };
+          lv_obj_invalidate_area(id(bol), &a);
+          id(bol_klaar) = false;
+          id(bol_teken_us_som) += micros() - t0;
+          id(bol_teken_n) += 1;
+
+  # ---- meetwaarden en klok, elke seconde
+  - interval: 1s
+    then:
+      - lambda: |-
+          static uint32_t vorige = 0;
+          uint32_t nu = millis();
+          float sec = vorige ? (nu - vorige) / 1000.0f : 1.0f;
+          vorige = nu;
+          uint32_t f = id(bol_frames);
+          id(bol_fps) = f / sec;
+          id(bol_scherm_ms) = f ? id(bol_scherm_us_som) / 1000.0f / f : 0.0f;
+          id(bol_teken_ms) = id(bol_teken_n) ? id(bol_teken_us_som) / 1000.0f / id(bol_teken_n) : 0.0f;
+          id(bol_frames) = 0; id(bol_scherm_us_som) = 0;
+          id(bol_teken_us_som) = 0; id(bol_teken_n) = 0;
+
+          if (id(sw_meten).state) {
+            char s[96];
+            snprintf(s, sizeof(s), "%.0f fps | %d deeltjes\ntekenen %.1f ms | scherm %.1f ms",
+                     id(bol_fps), (int) id(n_deeltjes).state, id(bol_teken_ms), id(bol_scherm_ms));
+            lv_label_set_text(id(lbl_meet), s);
+          }
+
+          auto t = id(system_time).now();
+          if (t.is_valid()) {
+            static int laatste_min = -1;
+            if (t.minute != laatste_min) {
+              laatste_min = t.minute;
+              lv_label_set_text(id(lbl_tijd), t.strftime("%H:%M").c_str());
+            }
+          }
+
+# ---------------------------------------------------------------- LVGL
+lvgl:
+  id: lvgl_main
+  buffer_size: 100%       # 720x720 x 2 B = ~1 MB in PSRAM (zoals display-test)
+  refresh_interval: 16ms  # LVGL mag tot ~60 keer per seconde verversen
+  displays:
+    - my_display
+  touchscreens:
+    - my_touchscreen
+  bg_color: 0x000000
+  theme:
+    obj:
+      border_width: 0
+      scrollable: false
+      pad_all: 0
+      bg_opa: TRANSP
+      radius: 0
+  pages:
+    - id: page_bol
+      bg_color: 0x000000
+      bg_opa: COVER
+      pad_all: 0
+      widgets:
+        - canvas:
+            id: bol
+            x: 0
+            y: 0
+            width: 720
+            height: 720
+        - label:
+            id: lbl_tijd
+            x: 54
+            y: 610
+            text: "--:--"
+            text_font: f_tijd
+            text_color: 0x8C8C8C
+        - label:
+            x: -54
+            y: -54
+            align: BOTTOM_RIGHT
+            text: "tik om te openen"
+            text_font: f_klein
+            text_color: 0x8C8C8C
+        - label:
+            id: lbl_meet
+            x: 24
+            y: 20
+            text: "meten..."
+            text_font: f_klein
+            text_color: 0x5A8F5A
+        # tik waar dan ook = volgende stap aantal deeltjes
+        - obj:
+            x: 0
+            y: 0
+            width: 720
+            height: 720
+            bg_opa: TRANSP
+            on_click:
+              - lambda: |-
+                  static const int stappen[] = {400, 650, 1000, 1500};
+                  int nu = (int) id(n_deeltjes).state, volgende = stappen[0];
+                  for (int i = 0; i < 4; i++)
+                    if (stappen[i] > nu) { volgende = stappen[i]; break; }
+                  auto call = id(n_deeltjes).make_call();
+                  call.set_value(volgende);
+                  call.perform();
