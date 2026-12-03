@@ -1,6 +1,7 @@
 # =====================================================================
 # ROBOBOOZ display-test (deeltjesbol) - Energie
 # Stroom nu (P1 + zon, ook de kleur van de bol), kosten en verbruik vandaag / deze maand.
+# Alles komt uit één HA-sensor: sensor.display_energie (elke 3 s).
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
 
@@ -11,32 +12,32 @@ globals:
   - id: str_ok             # P1-meter bekend
     type: bool
     initial_value: "false"
+  - id: en_v               # waarden uit sensor.display_energie (NAN = onbekend), volgorde:
+    # 0 P1 W, 1 zon W, 2 kosten d, 3 kosten m, 4 stroom d, 5 stroom m, 6 gas d, 7 gas m,
+    # 8 zon kWh d, 9 bespaard d, 10 import d, 11 export d, 12 import m, 13 export m, 14 water m3 d
+    type: std::array<float, 15>
+    initial_value: '[]{ std::array<float, 15> a; a.fill(NAN); return a; }()'
 
-sensor:
-  # stroom: P1 (+ van het net, - terug) en zonnepanelen
-  - {platform: homeassistant, id: str_p1, entity_id: sensor.p1_meter_3c39e7240afe_active_power, internal: true, filters: [throttle: 3s], on_value: {script.execute: str_render}}
-  - {platform: homeassistant, id: str_pv, entity_id: sensor.dle3a27053_pv_output_actual, internal: true, on_value: {script.execute: str_render}}
-  # energie (kosten, opgewekt, vandaag/maand)
-  - {platform: homeassistant, id: en_kost_d, entity_id: sensor.energiekosten_vandaag, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_kost_m, entity_id: sensor.energiekosten_maand, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_str_d, entity_id: sensor.stroomkosten_vandaag, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_str_m, entity_id: sensor.stroomkosten_maand, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_gas_d, entity_id: sensor.gaskosten_vandaag, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_gas_m, entity_id: sensor.gaskosten_maand, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_zon_d, entity_id: sensor.dle3a27053_generated_energy_today, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_besp_d, entity_id: sensor.zonnepanelen_bespaard_vandaag, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_imp_d, entity_id: sensor.serverruimte_p1_meter_3c39e7240afe_stroom_import_vandaag, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_exp_d, entity_id: sensor.serverruimte_p1_meter_3c39e7240afe_stroom_export_vandaag, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_imp_m, entity_id: sensor.serverruimte_p1_meter_3c39e7240afe_stroom_import_maand, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_exp_m, entity_id: sensor.serverruimte_p1_meter_3c39e7240afe_stroom_export_maand, internal: true, on_value: {script.execute: en_render}}
-  - {platform: homeassistant, id: en_water_d, entity_id: sensor.serverruimte_watermeter_3c39e72d8f98_water_vandaag, internal: true, on_value: {script.execute: en_render}}
+text_sensor:
+  - platform: homeassistant
+    id: en_display
+    entity_id: sensor.display_energie
+    attribute: display
+    internal: true
+    on_value:
+      - lambda: |-
+          auto f = rb_splits(rb_schoon(x), '|');   // cpp/parsers.h
+          for (int k = 0; k < 15; k++)
+            id(en_v)[k] = (k < (int) f.size() && !f[k].empty()) ? (float) atof(f[k].c_str()) : NAN;
+      - script.execute: str_render
+      - script.execute: en_render
 
 script:
   # ---- stroom: P1 + zon -> getal, richting en de kleur van de bol
   - id: str_render
     then:
       - lambda: |-
-          float p1 = id(str_p1).state, pv = id(str_pv).state;
+          float p1 = id(en_v)[0], pv = id(en_v)[1];
           bool ok = !std::isnan(p1);
           if (std::isnan(pv) || pv < 0) pv = 0;
           float zon = 0.0f;
@@ -83,20 +84,20 @@ script:
             return b;
           };
           auto zet = [](lv_obj_t *l, const std::string &t) { lv_label_set_text(l, t.c_str()); };
-          zet(id(en_d_tot), fmt(id(en_kost_d).state, "€ %.2f"));
-          zet(id(bol_kost), fmt(id(en_kost_d).state, "€ %.2f"));
-          zet(id(en_d_str), fmt(id(en_str_d).state, "€ %.2f"));
-          zet(id(en_d_gas), fmt(id(en_gas_d).state, "€ %.2f"));
-          zet(id(en_d_zon), fmt(id(en_zon_d).state, "%.1f kWh"));
-          zet(id(en_d_besp), fmt(id(en_besp_d).state, "€ %.2f"));
-          zet(id(en_m_tot), fmt(id(en_kost_m).state, "€ %.2f"));
-          zet(id(en_m_str), fmt(id(en_str_m).state, "€ %.2f"));
-          zet(id(en_m_gas), fmt(id(en_gas_m).state, "€ %.2f"));
-          zet(id(en_m_imp), fmt(id(en_imp_m).state, "%.0f kWh"));
-          zet(id(en_m_exp), fmt(id(en_exp_m).state, "%.1f kWh"));
-          zet(id(en_v_imp), fmt(id(en_imp_d).state, "%.1f kWh"));
-          zet(id(en_v_exp), fmt(id(en_exp_d).state, "%.1f kWh"));
-          float w = id(en_water_d).state;
+          zet(id(en_d_tot), fmt(id(en_v)[2], "€ %.2f"));
+          zet(id(bol_kost), fmt(id(en_v)[2], "€ %.2f"));
+          zet(id(en_d_str), fmt(id(en_v)[4], "€ %.2f"));
+          zet(id(en_d_gas), fmt(id(en_v)[6], "€ %.2f"));
+          zet(id(en_d_zon), fmt(id(en_v)[8], "%.1f kWh"));
+          zet(id(en_d_besp), fmt(id(en_v)[9], "€ %.2f"));
+          zet(id(en_m_tot), fmt(id(en_v)[3], "€ %.2f"));
+          zet(id(en_m_str), fmt(id(en_v)[5], "€ %.2f"));
+          zet(id(en_m_gas), fmt(id(en_v)[7], "€ %.2f"));
+          zet(id(en_m_imp), fmt(id(en_v)[12], "%.0f kWh"));
+          zet(id(en_m_exp), fmt(id(en_v)[13], "%.1f kWh"));
+          zet(id(en_v_imp), fmt(id(en_v)[10], "%.1f kWh"));
+          zet(id(en_v_exp), fmt(id(en_v)[11], "%.1f kWh"));
+          float w = id(en_v)[14];
           zet(id(en_v_water), std::isnan(w) ? std::string("-") : fmt(w * 1000.0f, "%.0f L"));
 
 lvgl:

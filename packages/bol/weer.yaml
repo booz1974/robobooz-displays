@@ -1,6 +1,6 @@
 # =====================================================================
 # ROBOBOOZ display-test (deeltjesbol) - Weer
-# Nu, regen komende 2 uur (Buienradar), per uur en 5 dagen.
+# Nu (met rustige puntjes die bij het weer passen), regen komende 2 uur (Buienradar), per uur en 5 dagen.
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
 
@@ -8,6 +8,112 @@ globals:
   - id: regen_tip          # 'droog komende 2 uur' e.d. (ook op Thuis)
     type: std::string
     initial_value: '""'
+  - id: wr_soort           # weer nu: 0 bewolkt, 1 zon, 2 nacht, 3 regen, 4 stortregen, 5 sneeuw,
+    type: int              #          6 onweer, 7 mist, 8 wind, 9 half bewolkt (cpp/parsers.h)
+    initial_value: "0"
+
+interval:
+  # ---- weerscherm: rustige puntjes op de 'nu'-kaart (10x per seconde, alleen als het weerscherm open is)
+  - interval: 100ms
+    then:
+      - lambda: |-
+          if (id(bol_fase) != 2 || !id(page_weer)->is_showing()) return;
+          const int N = 28;
+          const float W = 396.0f, H = 200.0f;
+          static lv_obj_t *dot[N];
+          static lv_obj_t *gloed = nullptr;
+          static float sz[N], rr[N], ff[N], gg[N];
+          static int vorige = -1;
+          lv_obj_t *lucht = id(wr_lucht);
+          auto maak = [&](int d) -> lv_obj_t * {
+            lv_obj_t *o = lv_obj_create(lucht);
+            lv_obj_remove_style_all(o);
+            lv_obj_set_size(o, d, d);
+            lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+            lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+            return o;
+          };
+          if (gloed == nullptr) {
+            gloed = maak(150);                                   // eerst: ligt achter de puntjes
+            for (int k = 0; k < N; k++) {
+              dot[k] = maak(4);
+              ff[k] = k * 0.6180339f - floorf(k * 0.6180339f);   // gelijk verspreid
+              gg[k] = k * 0.7548777f - floorf(k * 0.7548777f);   // tweede richting
+              float h = sinf(k * 78.233f) * 43758.5453f; rr[k] = h - floorf(h);   // vaste 'dobbelsteen'
+            }
+          }
+          const int s = id(wr_soort);
+          // per soort: kleur, tweede kleur, aantal puntjes, kleinste en grootste maat
+          struct P { uint32_t k1, k2; int n; float d0, d1; };
+          static const P tab[10] = {
+            {0x8C9099, 0x6A6E76, 22, 4, 9},  {0xF2C46B, 0xFFE2A0, 18, 3, 6}, {0xDDE4FF, 0xA9B8FF, 26, 2, 3},
+            {0x5B9BFF, 0x8DB8FF, 20, 3, 4},  {0x4C8DFF, 0x7FA9FF, 28, 3, 5}, {0xEEF3FA, 0xC9D6E8, 24, 3, 7},
+            {0x8C7CFF, 0x5B9BFF, 22, 3, 4},  {0xB5B5B5, 0x8C8C8C, 16, 10, 18}, {0xBFD8D2, 0x8FB5AC, 20, 2, 4},
+            {0xF2C46B, 0x8C9099, 20, 3, 7}};
+          const P &p = tab[(s >= 0 && s < 10) ? s : 0];
+          if (s != vorige) {                                     // nieuwe soort: maat en kleur één keer zetten
+            vorige = s;
+            for (int k = 0; k < N; k++) {
+              sz[k] = p.d0 + rr[k] * (p.d1 - p.d0);
+              lv_obj_set_size(dot[k], (int32_t) sz[k], (int32_t) sz[k]);
+              uint32_t c = (k % 3 == 0) ? p.k2 : p.k1;
+              if (s == 9) c = k < 8 ? 0xF2C46B : 0x8C9099;       // half bewolkt: wat zon, wat wolk
+              lv_obj_set_style_bg_color(dot[k], lv_color_hex(c), 0);
+              if (k >= p.n) lv_obj_set_style_bg_opa(dot[k], LV_OPA_TRANSP, 0);
+            }
+            const bool g = s == 1 || s == 2 || s == 6 || s == 9;
+            uint32_t gk = s == 2 ? 0x6F7FD8 : (s == 6 ? 0x8C6CFF : 0xF2A93B);
+            lv_obj_set_style_bg_color(gloed, lv_color_hex(gk), 0);
+            lv_obj_set_pos(gloed, (int32_t) (W - 150 - 10), -30);
+            if (!g) lv_obj_set_style_bg_opa(gloed, LV_OPA_TRANSP, 0);
+          }
+          const float t = millis() / 1000.0f;
+          // zachte gloed rechtsboven (zon, maan, onweer); onweer: af en toe langzaam oplichten
+          if (s == 1 || s == 9) lv_obj_set_style_bg_opa(gloed, (lv_opa_t) (255.0f * (0.09f + 0.04f * sinf(t * 0.4f))), 0);
+          else if (s == 2) lv_obj_set_style_bg_opa(gloed, (lv_opa_t) (255.0f * 0.08f), 0);
+          else if (s == 6) {
+            float q = sinf(t * 0.9f); q = q > 0 ? powf(q, 8.0f) : 0.0f;
+            lv_obj_set_style_bg_opa(gloed, (lv_opa_t) (255.0f * (0.04f + 0.22f * q)), 0);
+          }
+          for (int k = 0; k < p.n && k < N; k++) {
+            const float f = ff[k], r = rr[k], d = sz[k];
+            float x, y, opa;
+            if (s == 3 || s == 4 || s == 6) {                    // regen: langzaam vallen
+              float v = (s == 4 ? 30.0f : (s == 6 ? 22.0f : 16.0f)) * (0.8f + 0.4f * r);
+              y = fmodf(t * v + f * (H + 20.0f), H + 20.0f) - 10.0f;
+              x = 8.0f + f * (W - 16.0f) + sinf(t * 0.3f + k) * 2.0f;
+              opa = (0.35f + 0.45f * r) * (1.0f - 0.5f * std::max(0.0f, y) / H);
+            } else if (s == 5) {                                 // sneeuw: dwarrelen
+              float v = 6.0f * (0.7f + 0.6f * r);
+              y = fmodf(t * v + f * (H + 20.0f), H + 20.0f) - 10.0f;
+              x = 8.0f + f * (W - 16.0f) + sinf(t * 0.45f + k * 1.3f) * 10.0f;
+              opa = 0.5f + 0.4f * r;
+            } else if (s == 1 || (s == 9 && k < 8)) {            // zon: heel langzaam rond de gloed
+              float straal = 26.0f + r * 80.0f;
+              float hoek = k * 2.3999632f + t * (0.05f + 0.04f * r) * (k % 2 ? 1.0f : -1.0f);
+              x = (W - 85.0f) + cosf(hoek) * straal;
+              y = 45.0f + sinf(hoek) * straal * 0.8f;
+              opa = (0.25f + 0.45f * (0.5f + 0.5f * sinf(t * 0.7f + k))) * (1.0f - straal / 140.0f);
+            } else if (s == 2) {                                 // nacht: sterren twinkelen
+              x = 10.0f + f * (W - 20.0f);
+              y = 8.0f + gg[k] * (H - 16.0f);
+              opa = 0.15f + 0.75f * (0.5f + 0.5f * sinf(t * (0.5f + r * 0.6f) + k * 2.1f));
+            } else if (s == 8) {                                 // wind: opzij waaien, licht golvend
+              float v = 22.0f * (0.7f + 0.6f * r);
+              x = fmodf(f * (W + 20.0f) + t * v, W + 20.0f) - 10.0f;
+              y = 20.0f + gg[k] * (H - 40.0f) + sinf(t * 0.8f + x * 0.02f) * 8.0f;
+              opa = 0.3f + 0.4f * r;
+            } else {                                             // wolken / mist: langzaam drijven
+              float v = (s == 7 ? 3.0f : 5.0f) * (0.6f + 0.8f * r);
+              x = fmodf(f * (W + 40.0f) + t * v, W + 40.0f) - 20.0f;
+              if (s == 7) { y = gg[k] * (H - d); opa = 0.08f + 0.12f * r; }
+              else { y = 30.0f + (k % 3) * 45.0f + sinf(t * 0.2f + k) * 6.0f + r * 20.0f; opa = 0.22f + 0.33f * r; }
+            }
+            lv_obj_set_pos(dot[k], (int32_t) (x - d / 2), (int32_t) (y - d / 2));
+            lv_obj_set_style_bg_opa(dot[k], (lv_opa_t) (255.0f * std::min(1.0f, std::max(0.0f, opa))), 0);
+          }
 
 sensor:
   # buiten
@@ -54,11 +160,18 @@ script:
           const char *ic = nu ? nu->ic : "${w_cloudy}";
           float t = id(weer_t).state;
           std::string g1 = graden(t, true), g0 = graden(t, false);
+          const int soort = rb_weer_soort(ws);          // cpp/parsers.h
+          id(wr_soort) = soort;
+          const uint32_t accent = rb_weer_kleur(soort);
           lv_label_set_text(id(th_wr_temp), g0.c_str());
           lv_label_set_text(id(th_wr_ic), ic);
+          lv_obj_set_style_text_color(id(th_wr_ic), lv_color_hex(accent), 0);
           lv_label_set_text(id(wr_temp), g1.c_str());
           lv_label_set_text(id(wr_ic), ic);
+          lv_obj_set_style_text_color(id(wr_ic), lv_color_hex(accent), 0);
           lv_label_set_text(id(wr_toestand), nl.c_str());
+          lv_obj_set_style_text_color(id(wr_toestand), lv_color_hex(accent), 0);
+          lv_obj_set_style_bg_color(id(wr_nu), lv_color_hex(rb_weer_lucht(soort)), 0);
           std::string thuis = nl + (id(regen_tip).empty() ? std::string("") : " · " + id(regen_tip));
           lv_label_set_text(id(th_wr_txt), thuis.c_str());
 
@@ -76,7 +189,9 @@ script:
                 std::string tt = f[2] + "°";
                 lv_label_set_text(uu[k], u.c_str());
                 lv_label_set_text(ui[k], w ? w->ic : "${w_cloudy}");
+                lv_obj_set_style_text_color(ui[k], lv_color_hex(rb_weer_kleur(rb_weer_soort(f[1]))), 0);
                 lv_label_set_text(ut[k], tt.c_str());
+                lv_obj_set_style_text_color(ut[k], lv_color_hex(rb_temp_kleur(atof(f[2].c_str()))), 0);
                 continue;
               }
             }
@@ -99,7 +214,9 @@ script:
                 std::string mx = f[3] + "°", mn = f[2] + "°";
                 lv_label_set_text(dn[k], naam.c_str());
                 lv_label_set_text(di[k], w ? w->ic : "${w_cloudy}");
+                lv_obj_set_style_text_color(di[k], lv_color_hex(rb_weer_kleur(rb_weer_soort(f[1]))), 0);
                 lv_label_set_text(dmax[k], mx.c_str());
+                lv_obj_set_style_text_color(dmax[k], lv_color_hex(rb_temp_kleur(atof(f[3].c_str()))), 0);
                 lv_label_set_text(dmin[k], mn.c_str());
                 continue;
               }
@@ -168,6 +285,7 @@ lvgl:
               - label: {x: 60, align: LEFT_MID, text: "thuis", text_font: f_s18m, text_color: 0xEDEDED}
         - label: {x: 224, y: 34, text: "weer", text_font: f_s24m, text_color: 0xEDEDED}
         - obj:
+            id: wr_nu
             x: 28
             y: 96
             width: 396
@@ -175,7 +293,10 @@ lvgl:
             radius: 22
             bg_color: 0x141416
             bg_opa: COVER
+            clip_corner: true
             widgets:
+              # puntjes die bij het weer passen (worden in het interval hierboven gemaakt en bewogen)
+              - obj: {id: wr_lucht, x: 0, y: 0, width: 396, height: 200, clickable: false}
               - label: {x: 24, y: 18, text: "buiten", text_font: f_s14, text_color: 0xB5B5B5}
               - label: {id: wr_ic, x: -24, y: 18, align: TOP_RIGHT, text: "${w_cloudy}", text_font: i48, text_color: 0xEDEDED}
               - label: {id: wr_temp, x: 20, y: 52, text: "--°", text_font: f_groot, text_color: 0xEDEDED}

@@ -3,6 +3,29 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.9.0 — 2026-12-03 — slimmer gekoppeld aan HA, tv-knoppen, weerscherm, instellingen.
+#   HA-sensoren (zie ha/display-test.yaml): het display leest nu 3 sensoren in plaats
+#   van ~60 losse koppelingen. Elk geeft alles in één bericht (attribuut 'display'):
+#   - sensor.display_muziek_woonkamer: HA kiest de speler (wat speelt, anders
+#     gepauzeerd), met titel, artiest, status per speler, volume en de hoes. De
+#     radiohoes zoekt HA nu zelf op via iTunes; bij reclame de Commercial Break-hoes.
+#     Het display zoekt niets meer op en hoeft niet meer 400 ms te wachten.
+#   - sensor.display_lampen_woonkamer: aan/helderheid van woonkamer, keuken,
+#     eettafel + de kleur van de 16 lampen (puntjes in de lampentegel).
+#   - sensor.display_energie: P1, zon, kosten en verbruik (elke 3 s).
+#   TV: aan/uit, app-knoppen en HOME via script.display_teevee in HA. Staat de tv in
+#     diepe stand-by (in HA 'unavailable'), dan wekt HA hem eerst met Wake-on-LAN;
+#     na het aanzetten gaat hij altijd naar HOME (of naar de gekozen app). Eerst
+#     gebeurde er dan niets.
+#   Weer: de 'nu'-kaart krijgt rustige puntjes die bij het weer passen (regen valt
+#     langzaam, sneeuw dwarrelt, zon: warme puntjes draaien langzaam om een zachte
+#     gloed, nacht: twinkelende sterren, wolken en mist drijven, wind waait opzij,
+#     onweer: af en toe een zachte paarse gloed) en een achtergrond in de tint van
+#     het weer. Iconen per uur/dag in de kleur van het weer, temperaturen in een
+#     kleur van koud (blauw) tot warm (oranje); ook het weericoon op Thuis.
+#   Instellingen in HA: 'Bol puntgrootte' (1 = zoals het was, tot 4 = dikke
+#     bolletjes, ook tijdens de overgang) en 'Bol maan grootte' (50-300%: het
+#     maantje en de staart; bij groot draait hij iets krapper zodat hij in beeld blijft).
 # v0.8.1 — 2026-12-03 — Muziek: tik op een spelertegel = de muziek speelt op
 #   díe speler en stopt op de andere (Music Assistant transfer_queue: de
 #   wachtrij gaat mee). Woonkamer totaal = woonkamer + eettafel, woonkamer =
@@ -177,27 +200,23 @@
 #   - LVGL-pagina's: 16-bit, eigen snelle omzetting naar 24-bit.
 #   PSRAM: 3 x ~1,5 MB (omzet, opvang, overgang) + 0,7 MB bol + hoesjes.
 #
-# In HA (ESPHome -> display-test): 'Bol aantal deeltjes', 'Bol draaisnelheid',
+# In HA (ESPHome -> display-test): 'Bol aantal deeltjes', 'Bol puntgrootte',
+#   'Bol maan grootte', 'Bol draaisnelheid',
 #   'Bol overgang' (s), 'Bol terug na' (s), 'Bol meetwaarden tonen',
 #   sensoren 'Bol fps', 'Bol tekentijd', 'Bol schermtijd'.
 # Vereist in HA: ESPHome-integratie -> display-test -> Configureren ->
 #   "Sta het apparaat toe Home Assistant-acties uit te voeren" AAN.
-# Gebruikt in HA: media_player.woonkamer_totaal, media_player.eettafel,
-#   media_player.yamaha_living_2, light.woonkamer, light.keuken,
-#   light.eettafel, climate.living_room, media_player.bravia_tl2,
-#   remote.teevee, weather.de_scholekster, script.lampen_random_kleuren,
-#   scene.woonkamer_* / scene.keuken_* (zie Sfeer),
-#   sensor.p1_meter_3c39e7240afe_active_power, sensor.dle3a27053_pv_output_actual,
+# Gebruikt in HA: sensor.display_muziek_woonkamer, sensor.display_lampen_woonkamer,
+#   sensor.display_energie, script.display_teevee (alle vier: zie ha/display-test.yaml),
+#   media_player.woonkamer_totaal, media_player.eettafel, media_player.yamaha_living_2
+#   (bediening), light.woonkamer, light.keuken, light.eettafel (bediening),
+#   climate.living_room, media_player.bravia_tl2, weather.de_scholekster,
+#   script.lampen_random_kleuren, scene.woonkamer_* / scene.keuken_* (zie Sfeer),
 #   sensor.afvalinfo_home_papier / _gft / _pbd / _restafval,
 #   cover.eettafel_zonwering_eettafel (+ _batterij, _opladen),
 #   input_text.weer_uren_display, input_text.weer_dagen_display,
-#   sensor.neerslag_buienradar_regen_data, sensor.energiekosten_vandaag/_maand,
-#   sensor.stroomkosten_vandaag/_maand, sensor.gaskosten_vandaag/_maand,
-#   sensor.dle3a27053_generated_energy_today, sensor.zonnepanelen_bespaard_vandaag,
-#   sensor.serverruimte_p1_meter_3c39e7240afe_stroom_import/export_vandaag/_maand,
-#   sensor.serverruimte_watermeter_3c39e72d8f98_water_vandaag,
-#   de losse lampen (rgb_color) van woonkamer, keuken en eettafel (zie 'kleur per lamp'),
-#   /config/www/robobooz/commercial_break_200x200bb.jpg en _300x300bb.jpg (uit www/robobooz/).
+#   sensor.neerslag_buienradar_regen_data,
+#   /config/www/robobooz/commercial_break_300x300bb.jpg (uit www/robobooz/).
 # Speaker: in HA script.intercom_zend / intercom_bel kennen ontvanger 'test'.
 # Hardware: overgenomen uit display-test-oud.yaml (v0.4.4) (JD9365DA-paneel
 #   CUSTOM 24-bit, GT911 touch, backlight GPIO33 + PWM GPIO26,
@@ -298,7 +317,7 @@ substitutions:
   w_hail: "\U000F0592"
   mdi_font: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
 
-# muziek (iTunes, hoesjes) en favorieten (Music Assistant) halen dingen op
+# hoesjes (muziek) en favorieten (Music Assistant) halen dingen op
 http_request:
   verify_ssl: false
   timeout: 6s

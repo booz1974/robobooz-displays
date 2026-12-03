@@ -89,8 +89,8 @@ script:
             id(dim_x0) = p.x;
             id(dim_dragged) = false;
             // beginwaarde: huidige helderheid (keuken-tegel: keuken, anders woonkamer)
-            float b = idx == 5 ? id(lt_b1).state : id(lt_b0).state;
-            bool on = idx == 5 ? id(lt_1).state : id(lt_0).state;
+            float b = id(lt_bri)[idx == 5 ? 1 : 0];   // uit sensor.display_lampen_woonkamer (lampen.yaml)
+            bool on = id(lt_aan)[idx == 5 ? 1 : 0];
             id(dim_b0) = (on && !std::isnan(b)) ? (int) b : 0;
             id(dim_val) = id(dim_b0);
             return;

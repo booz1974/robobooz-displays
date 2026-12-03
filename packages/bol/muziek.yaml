@@ -1,6 +1,7 @@
 # =====================================================================
 # ROBOBOOZ display-test (deeltjesbol) - Muziek
-# Wat er in de woonkamer speelt: hoes (ook radio via iTunes en reclame), bediening, spelers.
+# Wat er in de woonkamer speelt: hoes, bediening, spelers. Alles komt uit één HA-sensor:
+# sensor.display_muziek_woonkamer (HA kiest de speler en zoekt de radiohoes via iTunes).
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
 
@@ -24,12 +25,11 @@ image:
 
 globals:
   # muziek: 0 = woonkamer totaal, 1 = eettafel, 2 = woonkamer (Yamaha)
-  - id: mz_idx             # speler die we tonen en bedienen
+  - id: mz_idx             # speler die we tonen en bedienen (kiest HA: wat speelt, anders gepauzeerd)
     type: int
     initial_value: "0"
-  - id: mz_kies            # -1 = automatisch (wat speelt), anders vast gekozen op Muziek
-    type: int
-    initial_value: "-1"
+  - id: mz_st              # status per speler (playing / paused / idle / off ...)
+    type: std::array<std::string, 3>
   - id: mz_speelt          # speelt er ergens in de woonkamer muziek
     type: bool
     initial_value: "false"
@@ -39,84 +39,48 @@ globals:
   - id: mz_url             # hoes die nu geladen is
     type: std::string
     initial_value: '""'
-  # radio: gevonden hoezen per "artiest|titel" ("" = zoeken, "-" = geen hoes, dan zenderlogo)
-  - id: rad_cache
-    type: std::map<std::string, std::string>
-  - id: rad_key
-    type: std::string
-    initial_value: '""'
-  - id: rad_term
-    type: std::string
-    initial_value: '""'
-  - id: rad_busy
-    type: bool
-    initial_value: "false"
   - id: hoes_pogingen
     type: int
     initial_value: "0"
 
-sensor:
-  # volume per speler
-  - {platform: homeassistant, id: mz_v0, entity_id: media_player.woonkamer_totaal, attribute: volume_level, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_v1, entity_id: media_player.eettafel, attribute: volume_level, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_v2, entity_id: media_player.yamaha_living_2, attribute: volume_level, internal: true, on_value: {script.execute: mz_render}}
-
 text_sensor:
-  - {platform: homeassistant, id: mz_st0, entity_id: media_player.woonkamer_totaal, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_st1, entity_id: media_player.eettafel, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_st2, entity_id: media_player.yamaha_living_2, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_ti0, entity_id: media_player.woonkamer_totaal, attribute: media_title, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_ti1, entity_id: media_player.eettafel, attribute: media_title, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_ti2, entity_id: media_player.yamaha_living_2, attribute: media_title, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_ar0, entity_id: media_player.woonkamer_totaal, attribute: media_artist, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_ar1, entity_id: media_player.eettafel, attribute: media_artist, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_ar2, entity_id: media_player.yamaha_living_2, attribute: media_artist, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_cid0, entity_id: media_player.woonkamer_totaal, attribute: media_content_id, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_cid1, entity_id: media_player.eettafel, attribute: media_content_id, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_cid2, entity_id: media_player.yamaha_living_2, attribute: media_content_id, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_pic0, entity_id: media_player.woonkamer_totaal, attribute: entity_picture, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_pic1, entity_id: media_player.eettafel, attribute: entity_picture, internal: true, on_value: {script.execute: mz_render}}
-  - {platform: homeassistant, id: mz_pic2, entity_id: media_player.yamaha_living_2, attribute: entity_picture, internal: true, on_value: {script.execute: mz_render}}
+  # alles in één bericht: "speler|st0|st1|st2|volume|hoes|titel|artiest" (zie README, HA-sensoren)
+  - platform: homeassistant
+    id: mz_display
+    entity_id: sensor.display_muziek_woonkamer
+    attribute: display
+    internal: true
+    on_value: {script.execute: mz_render}
 
 script:
   # ---- muziek: welke speler, wat speelt er, hoes, volume
   - id: mz_render
     mode: restart
     then:
-      # titel, artiest, plaatje en status komen los binnen: even wachten, dan één keer tekenen
-      - delay: 400ms
       - lambda: |-
           static const char *naam[3] = {"WOONKAMER TOTAAL", "EETTAFEL", "WOONKAMER"};
-          text_sensor::TextSensor *st_s[3] = {id(mz_st0), id(mz_st1), id(mz_st2)};
-          text_sensor::TextSensor *ti_s[3] = {id(mz_ti0), id(mz_ti1), id(mz_ti2)};
-          text_sensor::TextSensor *ar_s[3] = {id(mz_ar0), id(mz_ar1), id(mz_ar2)};
-          text_sensor::TextSensor *pic_s[3] = {id(mz_pic0), id(mz_pic1), id(mz_pic2)};
-          sensor::Sensor *vol_s[3] = {id(mz_v0), id(mz_v1), id(mz_v2)};
           auto schoon = rb_schoon;   // cpp/parsers.h: "None" / "unknown" van HA -> leeg
-          std::string st[3];
-          for (int k = 0; k < 3; k++) st[k] = st_s[k]->state;
-
-          int pick = id(mz_kies);
-          int speelt_k = -1;
-          for (int k = 0; k < 3 && speelt_k < 0; k++) if (st[k] == "playing") speelt_k = k;
-          if (pick < 0) {
-            pick = speelt_k;
-            for (int k = 0; k < 3 && pick < 0; k++) if (st[k] == "paused") pick = k;
-            if (pick < 0) pick = id(mz_idx);
-          }
+          auto f = rb_splits(schoon(id(mz_display).state), '|');
+          if (f.size() < 8) { ESP_LOGW("muziek", "sensor.display_muziek_woonkamer: onbekend formaat"); return; }
+          int pick = atoi(f[0].c_str());
+          if (pick < 0 || pick > 2) pick = 0;
+          std::string st[3] = {f[1], f[2], f[3]};
+          for (int k = 0; k < 3; k++) id(mz_st)[k] = st[k];
+          std::string u = f[5], ti = f[6], ar = f[7];
+          for (size_t k = 8; k < f.size(); k++) ar += "|" + f[k];
           id(mz_idx) = pick;
-          id(mz_speelt) = speelt_k >= 0;
-
           const std::string &s = st[pick];
-          std::string status = std::string(s == "playing" ? "NU SPEELT · " : (s == "paused" ? "GEPAUZEERD · " : "STIL · ")) + naam[pick];
-          std::string ti = schoon(ti_s[pick]->state), ar = schoon(ar_s[pick]->state);
+          const bool speelt = s == "playing";
+          id(mz_speelt) = speelt;
+
+          std::string status = std::string(speelt ? "NU SPEELT · " : (s == "paused" ? "GEPAUZEERD · " : "STIL · ")) + naam[pick];
           lv_label_set_text(id(th_status), status.c_str());
           lv_label_set_text(id(th_titel), ti.empty() ? "niets aan het spelen" : ti.c_str());
           lv_label_set_text(id(th_artiest), ar.c_str());
           lv_label_set_text(id(mz_status), status.c_str());
           lv_label_set_text(id(mz_titel), ti.empty() ? "niets aan het spelen" : ti.c_str());
           lv_label_set_text(id(mz_artiest), ar.c_str());
-          lv_label_set_text(id(mz_play_ic), s == "playing" ? "${i_pauze}" : "${i_play}");
+          lv_label_set_text(id(mz_play_ic), speelt ? "${i_pauze}" : "${i_play}");
 
           // spelers op het muziekscherm
           lv_obj_t *rij[3] = {id(mz_sp0), id(mz_sp1), id(mz_sp2)};
@@ -129,9 +93,8 @@ script:
           lv_label_set_text(id(mz_kies_lbl), "tik = muziek naar die speler\nnog eens = pauze");
 
           // volume (niet terugzetten terwijl iemand schuift)
-          float v = vol_s[pick]->state;
-          if (!std::isnan(v)) {
-            int p = (int) lroundf(v * 100.0f);
+          if (!f[4].empty()) {
+            int p = atoi(f[4].c_str());
             lv_obj_t *a = (lv_obj_t *) id(th_vol), *b = (lv_obj_t *) id(mz_vol), *c = (lv_obj_t *) id(fav_vol);
             if (!lv_obj_has_state(a, LV_STATE_PRESSED)) lv_slider_set_value(a, p, LV_ANIM_OFF);
             if (!lv_obj_has_state(b, LV_STATE_PRESSED)) lv_slider_set_value(b, p, LV_ANIM_OFF);
@@ -142,12 +105,12 @@ script:
             lv_label_set_text(id(fav_vol_lbl), n);
           }
 
-          // bol in rust: strook rechtsonder als er ergens muziek speelt
-          if (speelt_k >= 0) {
-            std::string bs = std::string("NU SPEELT · ") + naam[speelt_k];
+          // bol in rust: strook rechtsonder als er muziek speelt (HA kiest dan altijd die speler)
+          if (speelt) {
+            std::string bs = std::string("NU SPEELT · ") + naam[pick];
             lv_label_set_text(id(bol_mz_status), bs.c_str());
-            lv_label_set_text(id(bol_mz_titel), schoon(ti_s[speelt_k]->state).c_str());
-            lv_label_set_text(id(bol_mz_artiest), schoon(ar_s[speelt_k]->state).c_str());
+            lv_label_set_text(id(bol_mz_titel), ti.c_str());
+            lv_label_set_text(id(bol_mz_artiest), ar.c_str());
             lv_obj_remove_flag(id(bol_strook), LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(id(bol_tik), LV_OBJ_FLAG_HIDDEN);
           } else {
@@ -155,41 +118,9 @@ script:
             lv_obj_remove_flag(id(bol_tik), LV_OBJ_FLAG_HIDDEN);
           }
 
-          // hoes: van de speler die we tonen (relatief adres = via HA)
-          std::string u = schoon(pic_s[pick]->state);
+          // hoes: HA geeft al de juiste (Music Assistant, iTunes 400x400 bij radio, Commercial Break bij
+          // reclame, anders het zenderlogo); een relatief adres gaat via HA
           if (!u.empty() && u[0] == '/') u = std::string("${ha_url}") + u;
-
-          // radio: hoes van het huidige nummer (iTunes), reclame: eigen Commercial Break-hoes
-          text_sensor::TextSensor *cid_s[3] = {id(mz_cid0), id(mz_cid1), id(mz_cid2)};
-          const std::string cid = schoon(cid_s[pick]->state);
-          const bool radio = cid.find("radio") != std::string::npos || u.find("tunein.com") != std::string::npos;
-          int soort = 0;                          // 0 = gewoon (Music Assistant), 1 = iTunes, 2 = reclame
-          if (radio && !ti.empty()) {
-            std::string lt = ti + " " + ar;
-            for (auto &c : lt) c = tolower((unsigned char) c);
-            if (lt.find("advert") != std::string::npos || lt.find("commercial") != std::string::npos || lt.find("reclame") != std::string::npos) {
-              u = "${ha_url}/local/robobooz/commercial_break_300x300bb.jpg";
-              soort = 2;
-            } else {
-              const std::string key = ar + "|" + ti;
-              auto rc = id(rad_cache).find(key);
-              if (rc != id(rad_cache).end()) {
-                if (!rc->second.empty() && rc->second != "-") { u = rc->second; soort = 1; }
-                else if (rc->second.empty()) u = id(mz_url);          // nog aan het zoeken: huidige hoes laten staan
-              } else if (!id(rad_busy)) {
-                if (id(rad_cache).size() > 12) id(rad_cache).clear();
-                id(rad_cache)[key] = "";
-                id(rad_key) = key;
-                id(rad_term) = ar.empty() ? ti : ar + " " + ti;
-                id(rad_busy) = true;
-                id(rad_lookup).execute();
-                u = id(mz_url);                                     // tot het antwoord er is
-              } else {
-                u = id(mz_url);
-              }
-              if (u == id(mz_url) && u.find("200x200bb") != std::string::npos) soort = 1;
-            }
-          }
           if (u != id(mz_url)) {
             id(mz_url) = u;
             if (u.empty()) {
@@ -197,42 +128,12 @@ script:
               lv_obj_add_flag((lv_obj_t *) id(mz_hoes_img), LV_OBJ_FLAG_HIDDEN);
               lv_obj_add_flag((lv_obj_t *) id(bol_hoes_img), LV_OBJ_FLAG_HIDDEN);
             } else {
-              std::string groot = u;
-              if (soort == 1) {                                   // iTunes: grootte zit in de naam
-                size_t q = groot.find("200x200bb");
-                if (q != std::string::npos) groot.replace(q, 9, "400x400bb");
-              }
               // één download; Thuis (300) en bol (72) worden daar zelf uit verkleind
               id(hoes_pogingen) = 0;
-              id(hoes_groot)->set_url(groot);
+              id(hoes_groot)->set_url(u);
               id(hoes_groot)->update();
             }
           }
-  # ---- radio: hoes van het huidige nummer opzoeken via iTunes (zoals op het oude display)
-  - id: rad_lookup
-    mode: queued      # een nieuwe zoekvraag tijdens de vorige wordt daarna gedaan (niet geweigerd)
-    max_runs: 3
-    then:
-      - http_request.get:
-          url: !lambda |-
-            return std::string("https://itunes.apple.com/search?media=music&entity=song&limit=1&term=") + rb_url_codeer(id(rad_term));
-          capture_response: true
-          max_response_buffer_size: 16384
-          on_response:
-            then:
-              - lambda: |-
-                  id(rad_busy) = false;
-                  const std::string art = rb_itunes_hoes(response->status_code, body);   // cpp/parsers.h
-                  id(rad_cache)[id(rad_key)] = art;                 // "-" = geen hoes: zenderlogo
-                  if (art == "-") ESP_LOGI("hoes", "radio: geen hoes voor '%s'", id(rad_term).c_str());
-                  else ESP_LOGI("hoes", "radio: hoes voor '%s' -> %s", id(rad_term).c_str(), art.c_str());
-              - script.execute: mz_render
-          on_error:
-            then:
-              - lambda: |-
-                  id(rad_busy) = false;
-                  id(rad_cache)[id(rad_key)] = "-";                 // iTunes niet bereikbaar: zenderlogo
-              - script.execute: mz_render
 
   # hoes mislukt: nog twee keer proberen (na 3 en 10 s) als het nog dezelfde hoes is
   - id: hoes_opnieuw
@@ -256,16 +157,16 @@ script:
       k: int
     then:
       - lambda: |-
-          text_sensor::TextSensor *st_s[3] = {id(mz_st0), id(mz_st1), id(mz_st2)};
+          auto &st = id(mz_st);
           // de eerste speler die speelt (groepen eerst: de Yamaha speelt als lid van woonkamer totaal mee)
           int speelt = -1, pauze = -1;
           for (int j = 0; j < 3; j++) {
-            if (speelt < 0 && st_s[j]->state == "playing") speelt = j;
-            if (pauze < 0 && j != k && st_s[j]->state == "paused") pauze = j;
+            if (speelt < 0 && st[j] == "playing") speelt = j;
+            if (pauze < 0 && j != k && st[j] == "paused") pauze = j;
           }
           int bron = -1;                                   // -1 = hier spelen / pauzeren
           if (speelt >= 0 && speelt != k) bron = speelt;   // speelt ergens anders: hierheen halen
-          else if (speelt < 0 && st_s[k]->state != "paused" && pauze >= 0) bron = pauze;   // gepauzeerd ergens anders
+          else if (speelt < 0 && st[k] != "paused" && pauze >= 0) bron = pauze;   // gepauzeerd ergens anders
           id(mz_bron) = bron;
           ESP_LOGI("muziek", "speler %d: %s", k, bron >= 0 ? "wachtrij overzetten" : "spelen/pauze");
       - if:

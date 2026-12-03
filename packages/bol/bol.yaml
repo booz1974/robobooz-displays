@@ -61,6 +61,29 @@ number:
     restore_value: true
     entity_category: config
   - platform: template
+    id: n_punt
+    name: "Bol puntgrootte"   # 1 = zoals altijd (1 px achter, 2x2 midden, plusje voor); hoger = dikkere bolletjes
+    icon: mdi:circle-medium
+    min_value: 1
+    max_value: 4
+    step: 1
+    initial_value: 1
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: n_maan
+    name: "Bol maan grootte"   # maantje + staart van de thermostaat; 100% = zoals altijd
+    icon: mdi:moon-waning-crescent
+    unit_of_measurement: "%"
+    min_value: 50
+    max_value: 300
+    step: 10
+    initial_value: 100
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
     id: n_snelheid
     name: "Bol draaisnelheid"   # bij 30° of warmer buiten; bij -5° of kouder 1% hiervan
     icon: mdi:rotate-3d-variant

@@ -1,6 +1,7 @@
 # =====================================================================
 # ROBOBOOZ display-test (deeltjesbol) - Lampen
 # Lampen woonkamer, keuken, eettafel en de kleuren per lamp (puntjes in de lampentegel op Thuis).
+# Alles komt uit één HA-sensor: sensor.display_lampen_woonkamer.
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
 
@@ -9,36 +10,21 @@ globals:
     type: std::array<uint32_t, 40>
   - id: lt_popa            # basis-helderheid per puntje (0..255; 0 = verborgen)
     type: std::array<uint8_t, 40>
-
-sensor:
-  # lampen: helderheid 0-255 (leeg als ze uit zijn)
-  - {platform: homeassistant, id: lt_b0, entity_id: light.woonkamer, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lt_b1, entity_id: light.keuken, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lt_b2, entity_id: light.eettafel, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
+  - id: lt_aan             # woonkamer, keuken, eettafel aan
+    type: std::array<bool, 3>
+  - id: lt_bri             # helderheid 0-255 (0 = uit)
+    type: std::array<float, 3>
+  - id: lt_kleur           # kleur per lamp 0xRRGGBB, -1 = uit (16 lampen, volgorde zie README)
+    type: std::array<int32_t, 16>
 
 text_sensor:
-  # kleur per lamp (voor de puntjes in de lampentegel); leeg / None = uit
-  - {platform: homeassistant, id: lk0, entity_id: light.keuken_kastje_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk1, entity_id: light.woonkamer_tv_spot_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk2, entity_id: light.woonkamer_kastje, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk3, entity_id: light.hue_essential_spot_1_5, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk4, entity_id: light.woonkamer_bank_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk5, entity_id: light.woonkamer_bank_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk6, entity_id: light.hue_essential_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk7, entity_id: light.hue_essential_spot_1_7, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk8, entity_id: light.woonkamer_tv_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk9, entity_id: light.hue_essential_spot_1_3, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk10, entity_id: light.hue_color_lamp_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk11, entity_id: light.eettafel_spot_5, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk12, entity_id: light.hue_ambiance_spot_1, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk13, entity_id: light.hue_ambiance_spot_2, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk14, entity_id: light.hue_ambiance_spot_3, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lk15, entity_id: light.keuken_aanrecht, attribute: rgb_color, internal: true, on_value: {script.execute: lt_render}}
-
-binary_sensor:
-  - {platform: homeassistant, id: lt_0, entity_id: light.woonkamer, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lt_1, entity_id: light.keuken, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
-  - {platform: homeassistant, id: lt_2, entity_id: light.eettafel, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
+  # alles in één bericht: "aan aan aan|helderheid w,k,e|16 kleuren RRGGBB" (zie README, HA-sensoren)
+  - platform: homeassistant
+    id: lt_display
+    entity_id: sensor.display_lampen_woonkamer
+    attribute: display
+    internal: true
+    on_value: {script.execute: lt_render}
 
 script:
   # ---- lampen
@@ -47,8 +33,20 @@ script:
     then:
       - delay: 250ms   # 16 lampen veranderen bij een scène tegelijk: één keer tekenen
       - lambda: |-
-          bool on[3] = {id(lt_0).state, id(lt_1).state, id(lt_2).state};
-          sensor::Sensor *b_s[3] = {id(lt_b0), id(lt_b1), id(lt_b2)};
+          // sensor.display_lampen_woonkamer -> lt_aan, lt_bri, lt_kleur
+          {
+            auto f = rb_splits(rb_schoon(id(lt_display).state), '|');
+            if (f.size() < 3 || f[0].size() < 3) { ESP_LOGW("lampen", "sensor.display_lampen_woonkamer: onbekend formaat"); return; }
+            auto b = rb_splits(f[1], ',');
+            auto c = rb_splits(f[2], ',');
+            for (int k = 0; k < 3; k++) {
+              id(lt_aan)[k] = f[0][k] == '1';
+              id(lt_bri)[k] = k < (int) b.size() ? (float) atoi(b[k].c_str()) : 0.0f;
+            }
+            for (int k = 0; k < 16; k++)
+              id(lt_kleur)[k] = (k < (int) c.size() && c[k].size() == 6) ? (int32_t) strtol(c[k].c_str(), nullptr, 16) : -1;
+          }
+          bool on[3] = {id(lt_aan)[0], id(lt_aan)[1], id(lt_aan)[2]};
           int n = (int) on[0] + (int) on[1] + (int) on[2];
           char t[24];
           if (n) snprintf(t, sizeof(t), "%d van 3 aan", n); else snprintf(t, sizeof(t), "alles uit");
@@ -56,15 +54,12 @@ script:
 
           // ---- puntjes in de lampentegel: kleuren van de lampen die aan zijn
           {
-            text_sensor::TextSensor *lk[16] = {id(lk0), id(lk1), id(lk2), id(lk3), id(lk4), id(lk5), id(lk6), id(lk7), id(lk8), id(lk9), id(lk10), id(lk11), id(lk12), id(lk13), id(lk14), id(lk15)};
             uint32_t kl[16]; uint8_t hb[16]; int nk = 0;
             for (int k = 0; k < 16; k++) {
-              const std::string &v = lk[k]->state;
-              int c[3];
-              if (!rb_rgb_lezen(v, c)) continue;          // uit of onbekend (cpp/parsers.h)
-              float b = k >= 12 ? b_s[1]->state : b_s[0]->state;   // keukenlampen: helderheid keuken
-              if (std::isnan(b)) b = 200.0f;
-              kl[nk] = ((uint32_t) std::min(c[0], 255) << 16) | ((uint32_t) std::min(c[1], 255) << 8) | (uint32_t) std::min(c[2], 255);
+              if (id(lt_kleur)[k] < 0) continue;          // lamp uit
+              float b = id(lt_bri)[k >= 12 ? 1 : 0];        // keukenlampen: helderheid keuken
+              if (b <= 0.0f) b = 200.0f;
+              kl[nk] = (uint32_t) id(lt_kleur)[k];
               hb[nk] = (uint8_t) b;
               nk++;
             }
@@ -96,8 +91,8 @@ script:
           lv_obj_t *st[3] = {id(lt_st0), id(lt_st1), id(lt_st2)};
           lv_obj_t *sl[3] = {(lv_obj_t *) id(lt_sl0), (lv_obj_t *) id(lt_sl1), (lv_obj_t *) id(lt_sl2)};
           for (int k = 0; k < 3; k++) {
-            float b = b_s[k]->state;
-            int p = (on[k] && !std::isnan(b)) ? (int) lroundf(b * 100.0f / 255.0f) : 0;
+            float b = id(lt_bri)[k];
+            int p = on[k] ? (int) lroundf(b * 100.0f / 255.0f) : 0;
             lv_obj_set_style_bg_color(knop[k], lv_color_hex(on[k] ? 0xF2C46B : 0x1A1A1D), 0);
             lv_obj_set_style_text_color(ic[k], lv_color_hex(on[k] ? 0x050506 : 0xEDEDED), 0);
             lv_label_set_text(ic[k], on[k] ? "${i_lamp}" : "${i_lamp_uit}");
@@ -131,7 +126,7 @@ script:
     then:
       - if:
           condition:
-            lambda: 'return id(lt_0).state || id(lt_1).state || id(lt_2).state;'
+            lambda: 'return id(lt_aan)[0] || id(lt_aan)[1] || id(lt_aan)[2];'
           then:
             - homeassistant.action:
                 action: light.turn_off

@@ -59,39 +59,32 @@ script:
             lv_label_set_text(id(tv_status), "uit · tik op het scherm = aan");
           }
 
+  # aan/uit, apps en HOME gaan via script.display_teevee in HA: dat wekt de tv eerst met
+  # Wake-on-LAN als hij in diepe stand-by staat (dan is hij in HA 'unavailable' en doet een
+  # gewone 'aanzetten' niets), zet hem aan en gaat na het aanzetten altijd naar HOME.
   - id: tv_aanuit
     then:
-      - if:
-          condition:
-            lambda: |-
-              const std::string &ts = id(tv_st).state;
-              return !(ts.empty() || ts == "off" || ts == "standby" || ts == "unavailable" || ts == "unknown");
-          then:
-            - homeassistant.action:
-                action: media_player.turn_off
-                data:
-                  entity_id: media_player.bravia_tl2
-          else:
-            - homeassistant.action:
-                action: media_player.turn_on
-                data:
-                  entity_id: media_player.bravia_tl2
-            - delay: 4s      # tv eerst laten opstarten
-            - homeassistant.action:
-                action: remote.send_command
-                data:
-                  entity_id: remote.teevee
-                  command: HOME
+      - homeassistant.action:
+          action: script.display_teevee
+          data:
+            actie: aanuit
 
   - id: tv_app_start
     parameters:
       adres: string
     then:
       - homeassistant.action:
-          action: remote.turn_on
+          action: script.display_teevee
           data:
-            entity_id: remote.teevee
-            activity: !lambda 'return adres;'
+            actie: app
+            app: !lambda 'return adres;'
+
+  - id: tv_home
+    then:
+      - homeassistant.action:
+          action: script.display_teevee
+          data:
+            actie: home
 
 lvgl:
   pages:
@@ -183,12 +176,7 @@ lvgl:
             width: 248
             height: 56
             radius: 16
-            on_click:
-              - homeassistant.action:
-                  action: remote.send_command
-                  data:
-                    entity_id: remote.teevee
-                    command: HOME
+            on_click: {script.execute: tv_home}
             widgets:
               - label: {x: 20, align: LEFT_MID, text: "${i_home}", text_font: i24, text_color: 0xEDEDED}
               - label: {x: 56, align: LEFT_MID, text: "HOME", text_font: f_s18m, text_color: 0xEDEDED}

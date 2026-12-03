@@ -24,6 +24,7 @@ inline void rb_bol_tekenen() {
   constexpr int W = X1 - X0, H = Y1 - Y0;                 // 474x474
   constexpr int MAXN = 1500;
   constexpr int RIJ = 720 * 3;
+  constexpr int VLEKMAX = MAXN * 100 + 4000;               // gezette pixels (ook bij dikke puntjes)
 
   static float ux[MAXN], uy[MAXN], uz[MAXN], kans[MAXN];
   static int gebouwd = 0;
@@ -40,7 +41,7 @@ inline void rb_bol_tekenen() {
   static int nvlek = -1;
   if (d == nullptr) {
     d = (uint8_t *) heap_caps_aligned_alloc(64, (W * H * 3 + 63) & ~63, MALLOC_CAP_SPIRAM);
-    vlek = (uint32_t *) malloc((MAXN * 5 + 1200) * sizeof(uint32_t));
+    vlek = (uint32_t *) heap_caps_malloc(VLEKMAX * sizeof(uint32_t), MALLOC_CAP_SPIRAM);
     if (d == nullptr || vlek == nullptr) { ESP_LOGE("bol", "geheugen bol MISLUKT"); return; }
   }
 
@@ -89,6 +90,9 @@ inline void rb_bol_tekenen() {
   // helderheid 0,18 (achter) .. 1,0 (voor)
   auto helder = [](float z2) { float v = 0.18f + (z2 + 1.0f) * 0.41f; return v > 1.0f ? 1.0f : v; };
   auto klasse = [](float z2) -> uint8_t { return z2 < -0.3f ? 0 : (z2 < 0.45f ? 1 : 2); };
+  // 'Bol puntgrootte': 1 = zoals altijd, 2..4 = rondje met straal klasse + (grootte - 1)
+  int ext = (int) lroundf(n_punt->state) - 1;
+  if (ext < 0 || ext > 3) ext = 0;
   // kleur van puntje i (b, g, r): wit, of oranje (net) / groen (zon) naar het zonaandeel
   const bool kleuren = sw_kleur->state && str_ok->value();
   const float zon = str_zon->value();
@@ -188,6 +192,13 @@ inline void rb_bol_tekenen() {
       if (q[2] < r) q[2] = r;
     };
     auto stip = [&](int x, int y, uint8_t b, uint8_t g, uint8_t r, uint8_t k) {
+      if (ext > 0) {                    // dikkere bolletjes
+        const int rd = k + ext;
+        for (int dy = -rd; dy <= rd; dy++)
+          for (int dx = -rd; dx <= rd; dx++)
+            if (dx * dx + dy * dy <= rd * rd + rd / 2) zet(x + dx, y + dy, b, g, r);
+        return;
+      }
       zet(x, y, b, g, r);
       if (k == 1) { zet(x + 1, y, b, g, r); zet(x, y + 1, b, g, r); zet(x + 1, y + 1, b, g, r); }
       else if (k == 2) { zet(x - 1, y, b, g, r); zet(x + 1, y, b, g, r); zet(x, y - 1, b, g, r); zet(x, y + 1, b, g, r); }
@@ -274,8 +285,18 @@ inline void rb_bol_tekenen() {
     const uint32_t o = (uint32_t) (((int) sy - Y0) * W + ((int) sx - X0)) * 3;
     // lichtste wint; een pixel die van zwart naar iets gaat komt in de wislijst
     #define ZETC(off) do { uint8_t *q = d + (off); int oud = q[0] + q[1] + q[2]; if (oud < som) { \
-        if (oud == 0) vlek[nvlek++] = (off); q[0] = b; q[1] = g; q[2] = r; } } while (0)
-    switch (klasse(z2)) {
+        if (oud == 0) { if (nvlek >= VLEKMAX) break; vlek[nvlek++] = (off); } q[0] = b; q[1] = g; q[2] = r; } } while (0)
+    if (ext > 0) {                      // 'Bol puntgrootte' 2..4: rondjes
+      const int rd = klasse(z2) + ext;
+      const int lx = (int) sx - X0, ly = (int) sy - Y0;
+      for (int dy = -rd; dy <= rd; dy++)
+        for (int dx = -rd; dx <= rd; dx++) {
+          if (dx * dx + dy * dy > rd * rd + rd / 2) continue;
+          const int px = lx + dx, py = ly + dy;
+          if (px < 0 || py < 0 || px >= W || py >= H) continue;
+          ZETC((uint32_t) (py * W + px) * 3);
+        }
+    } else switch (klasse(z2)) {
       case 0: ZETC(o); break;                                                  // achter: 1 pixel
       case 1: ZETC(o); ZETC(o + 3); ZETC(o + rij); ZETC(o + rij + 3); break;   // midden: 2x2
       default: ZETC(o); ZETC(o - 3); ZETC(o + 3); ZETC(o - rij); ZETC(o + rij); // voor: plusje
@@ -300,20 +321,25 @@ inline void rb_bol_tekenen() {
       uint8_t *q = d + off;
       const uint8_t b = (uint8_t) (mb * f), g = (uint8_t) (mg * f), r = (uint8_t) (mr * f);
       const int oud = q[0] + q[1] + q[2];
-      if (oud < b + g + r) { if (oud == 0) vlek[nvlek++] = off; q[0] = b; q[1] = g; q[2] = r; }
+      if (oud < b + g + r) { if (oud == 0) { if (nvlek >= VLEKMAX) return; vlek[nvlek++] = off; } q[0] = b; q[1] = g; q[2] = r; }
     };
     // staart van puntjes in dezelfde kleur, steeds kleiner en vager; bij stoken langer
     const int staart = stand == 2 ? 16 : 11;
+    // 'Bol maan grootte' (50..300%): maantje en staartpuntjes groter of kleiner
+    float mschaal = n_maan->state / 100.0f;
+    if (!(mschaal >= 0.5f)) mschaal = 1.0f;
+    if (mschaal > 3.0f) mschaal = 3.0f;
     for (int j = staart; j >= 0; j--) {
       const float a = maan - j * (stand == 2 ? 0.045f : 0.05f);
       const float z = sinf(a);                          // > 0 = voor de bol
-      const float x = CX + cosf(a) * 230.0f;
+      const float x = CX + cosf(a) * fminf(230.0f, 236.0f - 5.0f * mschaal);   // groot maantje: baan iets krapper (blijft in beeld)
       const float y = CY - 18.0f + z * 62.0f;
       const bool achter_bol = z < 0.0f && fabsf(x - CX) < R * 0.92f;
       float f = z >= 0.0f ? 1.0f : (achter_bol ? 0.12f : 0.4f);
       int rad;
-      if (j == 0) rad = 5;                              // het maantje zelf
-      else { f *= 0.8f * (1.0f - (float) j / (staart + 1)); rad = j < 4 ? 2 : 1; }
+      if (j == 0) rad = (int) lroundf(5.0f * mschaal);  // het maantje zelf
+      else { f *= 0.8f * (1.0f - (float) j / (staart + 1)); rad = (int) lroundf((j < 4 ? 2.0f : 1.0f) * mschaal); }
+      if (rad < 1) rad = 1;
       for (int dy = -rad; dy <= rad; dy++)
         for (int dx = -rad; dx <= rad; dx++)
           if (dx * dx + dy * dy <= rad * rad + rad / 2) zetk((int) x + dx, (int) y + dy, f);

@@ -1,0 +1,204 @@
+# =====================================================================
+# ROBOBOOZ display-test (deeltjesbol) - wat er in Home Assistant voor nodig is
+# Kopie van wat in configuration.yaml (en scripts) van De Scholekster staat, als naslag.
+# Sinds display-test v0.9.0 leest het display drie sensoren in plaats van ~60 losse koppelingen:
+#   sensor.display_muziek_woonkamer  (speler, status, titel, artiest, volume, hoes; radiohoes via iTunes)
+#   sensor.display_lampen_woonkamer  (3 groepen aan/helderheid + kleur van 16 lampen)
+#   sensor.display_energie           (P1, zon, kosten, verbruik; elke 3 s)
+# Elk heeft een attribuut 'display' met alles in één regel, gescheiden door '|'.
+# Na wijzigen: Ontwikkelaarshulpmiddelen -> YAML -> Template-entiteiten herladen.
+# =====================================================================
+
+# iTunes-zoekvraag voor de radiohoes (shell_command kan een antwoord teruggeven)
+shell_command:
+  robobooz_itunes: 'curl -s -m 6 "https://itunes.apple.com/search?media=music&entity=song&limit=1&term={{ term | urlencode }}"'
+
+# de display-sensoren zijn alleen doorgeefluik: niet in de geschiedenis (werkt na een herstart)
+recorder:
+  exclude:
+    entities:
+      - sensor.display_energie
+      - sensor.display_muziek_woonkamer
+      - sensor.display_lampen_woonkamer
+
+template:
+  # ---- ROBOBOOZ displays: wat er in de woonkamer speelt (één sensor in plaats van 21 losse koppelingen)
+  #      attribuut 'display' = "speler|st0|st1|st2|volume|hoes|titel|artiest" (spelers: 0 woonkamer totaal, 1 eettafel, 2 woonkamer)
+  #      Let op: attributen worden op volgorde gemaakt en een attribuut met dezelfde naam als een variabele
+  #      overschrijft die variabele voor de attributen erna. Daarom staat 'display' bovenaan en heten de
+  #      attributen anders dan de variabelen.
+  - trigger:
+    - trigger: state
+      entity_id:
+      - media_player.woonkamer_totaal
+      - media_player.eettafel
+      - media_player.yamaha_living_2
+    - trigger: homeassistant
+      event: start
+    - trigger: event
+      event_type: event_template_reloaded
+    action:
+    - variables:
+        sp:
+        - media_player.woonkamer_totaal
+        - media_player.eettafel
+        - media_player.yamaha_living_2
+        st: "{{ sp | map('states') | list }}"
+        speler: >-
+          {% set ns = namespace(p=-1) %}
+          {% for k in range(3) %}{% if ns.p < 0 and st[k] == 'playing' %}{% set ns.p = k %}{% endif %}{% endfor %}
+          {% for k in range(3) %}{% if ns.p < 0 and st[k] == 'paused' %}{% set ns.p = k %}{% endif %}{% endfor %}
+          {{ ns.p if ns.p >= 0 else (state_attr('sensor.display_muziek_woonkamer', 'speler_nr') | int(0)) }}
+        ent: "{{ sp[speler | int] }}"
+        titel: "{{ (state_attr(ent, 'media_title') or '') | replace('|', '/') }}"
+        artiest: "{{ (state_attr(ent, 'media_artist') or '') | replace('|', '/') }}"
+        plaatje: "{{ state_attr(ent, 'entity_picture') or '' }}"
+        radio: "{{ 'radio' in (state_attr(ent, 'media_content_id') or '') or 'tunein.com' in plaatje }}"
+        reclame: >-
+          {% set lt = (titel ~ ' ' ~ artiest) | lower %}
+          {{ radio and ('advert' in lt or 'commercial' in lt or 'reclame' in lt) }}
+        sleutel: "{{ (artiest ~ '|' ~ titel) if (radio and not reclame and titel != '') else '' }}"
+        radio_hoes: >-
+          {{ state_attr('sensor.display_muziek_woonkamer', 'radio_hoes') or ''
+             if sleutel != '' and sleutel == state_attr('sensor.display_muziek_woonkamer', 'radio_sleutel') else '' }}
+    - if:
+      - condition: template
+        value_template: "{{ sleutel != '' and radio_hoes == '' }}"
+      then:
+      - action: shell_command.robobooz_itunes
+        data:
+          term: "{{ (artiest ~ ' ' ~ titel) | trim }}"
+        response_variable: itunes
+        continue_on_error: true
+      - variables:
+          radio_hoes: >-
+            {% set j = (itunes.stdout | default('')) | from_json(default=none) if itunes is defined else none %}
+            {% set art = j.results[0].artworkUrl100 if (j is mapping and (j.results | default([]) | count) > 0) else '' %}
+            {{ (art | default('', true)) | replace('100x100bb', '400x400bb') if art else '-' }}
+    - variables:
+        hoes_url: >-
+          {{ '/local/robobooz/commercial_break_300x300bb.jpg' if reclame
+             else (radio_hoes if radio_hoes not in ['', '-'] else plaatje) }}
+        vol: >-
+          {% set v = state_attr(ent, 'volume_level') %}
+          {{ ((v | float(0) * 100) | round(0) | int) if v is not none else '' }}
+    sensor:
+    - name: "Display muziek woonkamer"
+      unique_id: robobooz_display_muziek_woonkamer
+      icon: mdi:music-box-multiple
+      state: "{{ st[speler | int] }}"
+      attributes:
+        display: "{{ speler | int }}|{{ st | join('|') }}|{{ vol }}|{{ hoes_url }}|{{ titel }}|{{ artiest }}"
+        speler_nr: "{{ speler | int }}"
+        speler_entiteit: "{{ ent }}"
+        media_titel: "{{ titel }}"
+        media_artiest: "{{ artiest }}"
+        hoes_soort: >-
+          {{ 'reclame' if reclame else ('itunes' if radio_hoes not in ['', '-'] else ('zender' if radio else ('ma' if plaatje else 'geen'))) }}
+        hoes: "{{ hoes_url }}"
+        volume: "{{ vol }}"
+        radio_sleutel: "{{ sleutel }}"
+        radio_hoes: "{{ radio_hoes }}"
+
+  # ---- ROBOBOOZ displays: lampen woonkamer/keuken/eettafel + kleur van 16 lampen (één sensor in plaats van 22)
+  #      attribuut 'display' = "aan(3x 0/1)|helderheid w,k,e (0-255)|16 kleuren RRGGBB ('' = uit)"
+  - sensor:
+    - name: "Display lampen woonkamer"
+      unique_id: robobooz_display_lampen_woonkamer
+      icon: mdi:lightbulb-group
+      state: >-
+        {{ ['light.woonkamer', 'light.keuken', 'light.eettafel'] | select('is_state', 'on') | list | count }}
+      attributes:
+        display: >-
+          {% set g = ['light.woonkamer', 'light.keuken', 'light.eettafel'] %}
+          {% set lampen = ['light.keuken_kastje_spot_1', 'light.woonkamer_tv_spot_2', 'light.woonkamer_kastje',
+             'light.hue_essential_spot_1_5', 'light.woonkamer_bank_2', 'light.woonkamer_bank_1',
+             'light.hue_essential_spot_1', 'light.hue_essential_spot_1_7', 'light.woonkamer_tv_spot_1',
+             'light.hue_essential_spot_1_3', 'light.hue_color_lamp_1', 'light.eettafel_spot_5',
+             'light.hue_ambiance_spot_1', 'light.hue_ambiance_spot_2', 'light.hue_ambiance_spot_3',
+             'light.keuken_aanrecht'] %}
+          {% set ns = namespace(a='', b=[], c=[]) %}
+          {% for e in g %}{% set aan = is_state(e, 'on') %}{% set ns.a = ns.a ~ ('1' if aan else '0') %}{% set ns.b = ns.b + [((state_attr(e, 'brightness') or 0) | int) if aan else 0] %}{% endfor %}
+          {% for e in lampen %}{% set rgb = state_attr(e, 'rgb_color') %}{% set ns.c = ns.c + [('%02X%02X%02X' | format(rgb[0] | int, rgb[1] | int, rgb[2] | int)) if (is_state(e, 'on') and rgb is not none and rgb | count >= 3) else ''] %}{% endfor %}
+          {{ ns.a }}|{{ ns.b | join(',') }}|{{ ns.c | join(',') }}
+
+  # ---- ROBOBOOZ displays: energie (één sensor in plaats van 15), elke 3 s ververst
+  #      attribuut 'display' = "p1 W|zon W|kosten d|kosten m|stroom d|stroom m|gas d|gas m|zon kWh d|bespaard d|import d|export d|import m|export m|water m3 d" ('' = onbekend)
+  - trigger:
+    - trigger: time_pattern
+      seconds: "/3"
+    - trigger: homeassistant
+      event: start
+    sensor:
+    - name: "Display energie"
+      unique_id: robobooz_display_energie
+      icon: mdi:flash
+      unit_of_measurement: W
+      device_class: power
+      state: "{{ states('sensor.p1_meter_3c39e7240afe_active_power') | float(0) | round(0) }}"
+      availability: "{{ has_value('sensor.p1_meter_3c39e7240afe_active_power') }}"
+      attributes:
+        display: >-
+          {% set ents = ['sensor.p1_meter_3c39e7240afe_active_power', 'sensor.dle3a27053_pv_output_actual',
+             'sensor.energiekosten_vandaag', 'sensor.energiekosten_maand', 'sensor.stroomkosten_vandaag',
+             'sensor.stroomkosten_maand', 'sensor.gaskosten_vandaag', 'sensor.gaskosten_maand',
+             'sensor.dle3a27053_generated_energy_today', 'sensor.zonnepanelen_bespaard_vandaag',
+             'sensor.serverruimte_p1_meter_3c39e7240afe_stroom_import_vandaag',
+             'sensor.serverruimte_p1_meter_3c39e7240afe_stroom_export_vandaag',
+             'sensor.serverruimte_p1_meter_3c39e7240afe_stroom_import_maand',
+             'sensor.serverruimte_p1_meter_3c39e7240afe_stroom_export_maand',
+             'sensor.serverruimte_watermeter_3c39e72d8f98_water_vandaag'] %}
+          {% set ns = namespace(v=[]) %}
+          {% for e in ents %}{% set x = states(e) | float(none) %}{% set ns.v = ns.v + ['' if x is none else (x | round(3) | string)] %}{% endfor %}
+          {{ ns.v | join('|') }}
+
+# ---------------------------------------------------------------------
+# script.display_teevee (gemaakt in de UI: Instellingen -> Scripts). TV aan/uit, apps en HOME.
+# De tv (Android TV Remote) valt in diepe stand-by weg ('unavailable'); dan werkt alleen Wake-on-LAN.
+# Aanzetten = Wake-on-LAN + media_player.turn_on, daarna altijd HOME (of de gekozen app).
+# ---------------------------------------------------------------------
+script:
+  display_teevee:
+    alias: "Display: teevee aan/uit en apps"
+    mode: queued
+    max: 3
+    icon: mdi:television
+    fields:
+      actie: {name: Actie, description: "aanuit, app of home", required: true, default: aanuit,
+              selector: {select: {options: [aanuit, app, home]}}}
+      app: {name: App-adres, description: "bv. nlziet:// of https://www.netflix.com/title", required: false, selector: {text: {}}}
+    sequence:
+      - variables:
+          was_aan: "{{ states('media_player.bravia_tl2') not in ['off', 'standby', 'unavailable', 'unknown'] }}"
+      - if: "{{ actie == 'aanuit' and was_aan }}"
+        then:
+          - action: media_player.turn_off
+            target: {entity_id: media_player.bravia_tl2}
+          - stop: tv uitgezet
+      - if: "{{ not was_aan }}"
+        then:
+          - action: button.press
+            target: {entity_id: button.wake_on_lan_d8_5e_d3_2d_14_92}
+            continue_on_error: true
+          - wait_template: "{{ states('media_player.bravia_tl2') not in ['unavailable', 'unknown'] }}"
+            timeout: {seconds: 20}
+          - action: media_player.turn_on
+            target: {entity_id: media_player.bravia_tl2}
+            continue_on_error: true
+          - wait_template: "{{ states('media_player.bravia_tl2') not in ['off', 'standby', 'unavailable', 'unknown'] }}"
+            timeout: {seconds: 20}
+          - if: "{{ not wait.completed }}"
+            then:
+              - stop: tv komt niet aan
+                error: true
+          - delay: {seconds: 4}
+      - choose:
+          - conditions: "{{ actie == 'app' and (app | default('')) | length > 0 }}"
+            sequence:
+              - action: remote.turn_on
+                target: {entity_id: remote.teevee}
+                data: {activity: "{{ app }}"}
+        default:
+          - action: remote.send_command
+            target: {entity_id: remote.teevee}
+            data: {command: HOME}

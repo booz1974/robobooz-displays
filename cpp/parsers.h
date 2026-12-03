@@ -1,5 +1,5 @@
 #pragma once
-// ROBOBOOZ display-test (deeltjesbol): tekst uit HA, Buienradar, iTunes en Music Assistant omzetten
+// ROBOBOOZ display-test (deeltjesbol): tekst uit HA, Buienradar en Music Assistant omzetten
 // Wordt via esphome: includes: in main.cpp gezet, na de declaraties van alle
 // onderdelen (ESPHome 2026.11 en nieuwer), dus de namen uit de yaml zijn hier bekend.
 // Let op: hier vertaalt ESPHome id(...) niet. Schrijf dus wat ESPHome er in een
@@ -15,17 +15,6 @@ inline std::vector<std::string> rb_splits(const std::string &s, char c) {
   std::vector<std::string> v; size_t a = 0;
   while (true) { size_t b = s.find(c, a); v.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a)); if (b == std::string::npos) break; a = b + 1; }
   return v;
-}
-
-// ---- rgb_color van HA, bv. "[255, 100, 0]" of "(255, 100, 0)" -> c[0..2]; false = uit of onbekend
-inline bool rb_rgb_lezen(const std::string &v, int c[3]) {
-  int ci = 0, cur = -1;
-  for (char ch : v) {
-    if (ch >= '0' && ch <= '9') cur = (cur < 0 ? 0 : cur * 10) + (ch - '0');
-    else if (cur >= 0) { if (ci < 3) c[ci++] = cur; cur = -1; }
-  }
-  if (cur >= 0 && ci < 3) c[ci++] = cur;
-  return ci >= 3;
 }
 
 // ---- Buienradar: 'waarde|HH:MM waarde|HH:MM ...' -> val[] en tm[] (hooguit max stuks)
@@ -54,35 +43,6 @@ inline std::string rb_latin1(const std::string &in) {
     i += len;
   }
   return o.empty() ? std::string("?") : o;
-}
-
-// ---- tekst veilig in een url (iTunes-zoekvraag)
-inline std::string rb_url_codeer(const std::string &s) {
-  std::string o;
-  char b[4];
-  for (unsigned char c : s) {
-    if (isalnum(c) || c == '-' || c == '_' || c == '.' || c == '~') o += (char) c;
-    else if (c == ' ') o += '+';
-    else { snprintf(b, sizeof(b), "%%%02X", c); o += b; }
-  }
-  return o;
-}
-
-// ---- iTunes-antwoord: hoes van het nummer (200x200) of "-" (geen hoes: zenderlogo)
-inline std::string rb_itunes_hoes(int status, const std::string &body) {
-  if (status != 200) {
-    ESP_LOGW("hoes", "iTunes: status %d", status);
-    return "-";
-  }
-  JsonDocument filter;
-  filter["results"][0]["artworkUrl100"] = true;
-  JsonDocument doc;
-  if (deserializeJson(doc, body, DeserializationOption::Filter(filter))) return "-";
-  std::string art = doc["results"][0]["artworkUrl100"] | "";
-  if (art.empty()) return "-";
-  size_t p = art.find("100x100bb");
-  if (p != std::string::npos) art.replace(p, 9, "200x200bb");
-  return art;
 }
 
 // ---- Music Assistant: favorieten (radio of playlist) -> naam, uri, plaatje, naam, uri, ... achter 'uit'
@@ -141,4 +101,44 @@ inline int rb_fav_lezen(int status, const std::string &body, const std::string &
     k++;
   }
   return k;
+}
+
+// ---- weer: toestand van HA -> soort (voor kleur en de puntjes op het weerscherm)
+//      0 bewolkt, 1 zon, 2 heldere nacht, 3 regen, 4 stortregen, 5 sneeuw/hagel, 6 onweer,
+//      7 mist, 8 wind, 9 half bewolkt
+inline int rb_weer_soort(const std::string &k) {
+  if (k == "sunny") return 1;
+  if (k == "clear-night") return 2;
+  if (k == "rainy") return 3;
+  if (k == "pouring") return 4;
+  if (k == "snowy" || k == "snowy-rainy" || k == "hail") return 5;
+  if (k == "lightning" || k == "lightning-rainy") return 6;
+  if (k == "fog") return 7;
+  if (k == "windy" || k == "windy-variant") return 8;
+  if (k == "partlycloudy") return 9;
+  return 0;
+}
+
+// ---- weer: kleur van het icoon per soort (zacht, niet schreeuwerig)
+inline uint32_t rb_weer_kleur(int s) {
+  static const uint32_t k[10] = {0xB5BAC2, 0xF2C46B, 0xA9B8FF, 0x5B9BFF, 0x4C8DFF,
+                                 0xDDE8F5, 0xA48CFF, 0x9A9A9A, 0x8FC9BB, 0xF2D38B};
+  return (s >= 0 && s < 10) ? k[s] : 0xEDEDED;
+}
+
+// ---- weer: achtergrond van de 'nu'-kaart per soort (net iets getint)
+inline uint32_t rb_weer_lucht(int s) {
+  static const uint32_t k[10] = {0x17181B, 0x1D1A12, 0x0F1220, 0x0F1620, 0x0D1320,
+                                 0x161A20, 0x15121F, 0x18181A, 0x131A19, 0x1A1915};
+  return (s >= 0 && s < 10) ? k[s] : 0x141416;
+}
+
+// ---- temperatuur -> kleur (koud blauw, mild wit, warm geel/oranje)
+inline uint32_t rb_temp_kleur(float t) {
+  if (std::isnan(t)) return 0xEDEDED;
+  if (t < 0.0f) return 0x8EC5FF;
+  if (t < 8.0f) return 0xB9D6FF;
+  if (t < 18.0f) return 0xEDEDED;
+  if (t < 25.0f) return 0xF2C46B;
+  return 0xF0884C;
 }
