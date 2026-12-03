@@ -3,6 +3,29 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.6.0 — 2026-12-03 — speaker, afval, stroom, weer, zonwering en een
+#   nieuwe indeling van Thuis met grotere knoppen.
+#   Speaker van het bord terug (ES8311 + NS4150B, Sendspin-speler voor
+#     Music Assistant, aankondigingen; uit display-test v0.4.4).
+#   Bol kleurt mee met de stroom: oranje = van het net, groen = zon /
+#     teruglevering (aandeel zon = zon / (P1 + zon); bij terugleveren alles
+#     groen). Bovenin 'STROOM NU' met watt en richting, legenda linksonder.
+#     Schakelaar 'Bol kleurt mee met stroom' (uit = wit).
+#   Thuis: hoes 300 px + volume; tegels lampen (tik = aan/uit, vasthouden =
+#     Lampen), tv, thermostaat (bewegende puntjes: rood stookt, blauw aan
+#     maar stookt niet, grijs uit) en weer; afvalrooster linksonder (papier,
+#     gft, pmd/rest; vandaag/morgen vet); grote kaarten rechtsonder: stroom,
+#     zonwering, sfeer, lampen; klok (tik = bol).
+#   Weer (nieuw): nu, regen komende 2 uur (12 balkjes van 10 min), per uur
+#     (8 uur) en 5 dagen (input_text.weer_uren_display / _dagen_display).
+#   Klimaat: puntjes in plaats van de vlam; zonwering eettafel met stand,
+#     batterij en omhoog / stop / omlaag.
+#   Fix: terug naar Thuis vanaf Muziek lukte niet: dezelfde aanraking telde
+#     na de paginawissel ook op Thuis (daar zit de hoes = weer naar Muziek).
+#     Nu wordt de aanraking na elke paginawissel genegeerd tot loslaten
+#     (log 'nav'); terugknop groter.
+#   Fix: LVGL-tekenen aan/uit is een teller; nu precies aan of uit, zodat
+#     LVGL tijdens een overgang echt niets over de animatie heen tekent.
 # v0.5.0 — 2026-12-03 — de schermen: alles voor de WOONKAMER.
 #   Bol in rust: speelt er muziek in de woonkamer, dan rechtsonder een
 #     kleine hoes + titel + artiest (tik daar = uiteenspatten naar Muziek).
@@ -24,8 +47,6 @@
 #     DISNEY+ / SPOTIFY, HOME.
 #   Elke pagina: na 'Bol terug na' seconden (nu standaard 30) terug naar de bol.
 #   Iconen: Material Design Icons 7.4.47. Meetregel standaard uit.
-#   Weggehaald uit de mockup: afvalrooster, zonwering en stroom (slaapkamer-
-#   mockup); de bol kleurt nog niet mee met de stroom.
 # v0.4.1 — 2026-12-03 — duur van de overgang instelbaar ('Bol overgang', 2 s).
 # v0.4.0 — 2026-12-03 — aanraken: bol spat uiteen, Thuis schuift erin;
 #   eigen opvang van een LVGL-pagina via de flush-functie (~110 ms);
@@ -36,7 +57,7 @@
 #
 # Dit is (nog) een LOSSE firmware met dezelfde apparaatnaam en sleutel als
 #   display-test. Terug naar het oude dashboard = display-test.yaml (v0.4.4)
-#   weer installeren. Geen geluid/speaker op dit bord in deze versie.
+#   weer installeren.
 #
 # Hoe het tekent:
 #   - Bol in rust: eigen 24-bit blok (474x474) rond de bol, in één keer naar
@@ -55,10 +76,16 @@
 #   media_player.yamaha_living_2, light.woonkamer, light.keuken,
 #   light.eettafel, climate.living_room, media_player.bravia_tl2,
 #   remote.teevee, weather.de_scholekster, script.lampen_random_kleuren,
-#   scene.woonkamer_* / scene.keuken_* (zie Sfeer).
+#   scene.woonkamer_* / scene.keuken_* (zie Sfeer),
+#   sensor.p1_meter_3c39e7240afe_active_power, sensor.dle3a27053_pv_output_actual,
+#   sensor.afvalinfo_home_papier / _gft / _pbd / _restafval,
+#   cover.eettafel_zonwering_eettafel (+ _batterij, _opladen),
+#   input_text.weer_uren_display, input_text.weer_dagen_display,
+#   sensor.neerslag_buienradar_regen_data.
+# Speaker: in HA script.intercom_zend / intercom_bel kennen ontvanger 'test'.
 # Hardware: overgenomen uit display-test.yaml v0.4.4 (JD9365DA-paneel
 #   CUSTOM 24-bit, GT911 touch, backlight GPIO33 + PWM GPIO26,
-#   wifi via ESP32-C6, P4 rev3.2).
+#   wifi via ESP32-C6, P4 rev3.2; geluid ES8311 + NS4150B).
 # secrets.yaml: wifi_ssid, wifi_password, api_key_display_test, ha_url, ma_url.
 # =====================================================================
 
@@ -227,6 +254,106 @@ touchscreen:
     - light.turn_on:
         id: display_backlight
         brightness: 100%
+
+
+# ---------- Geluid: ES8311-codec + NS4150B-versterker (v0.4.0) ----------
+# Pinnen volgens de Waveshare-BSP voor dit bord (gelijk aan de 86-Panel):
+#   I2C (gedeeld met touch) GPIO7/8, ES8311 op 0x18;
+#   I2S MCLK GPIO13, BCLK GPIO12, LRCK GPIO10, DOUT (naar ES8311 DSDIN) GPIO9;
+#   versterker aan/uit (PA_CTRL) GPIO53, hoog = aan. Speaker: MX1.25, 8 ohm 2 W.
+#   (ES8311 ASDOUT = GPIO11 en de ES7210-microfoons gebruiken we niet.)
+# Twee ingangen: muziek (Sendspin uit Music Assistant, of een URL uit HA) en
+# aankondigingen (intercom); een mixer zet de muziek zachter tijdens een bericht.
+i2s_audio:
+  - id: i2s_audio_bus
+    i2s_mclk_pin: GPIO13
+    i2s_bclk_pin: GPIO12
+    i2s_lrclk_pin: GPIO10
+
+audio_dac:
+  - platform: es8311
+    id: es8311_dac
+    i2c_id: touch_bus
+    address: 0x18
+    bits_per_sample: 16bit
+    sample_rate: 48000
+    use_mclk: true
+
+speaker:
+  - platform: i2s_audio
+    id: i2s_speaker
+    i2s_audio_id: i2s_audio_bus
+    i2s_dout_pin: GPIO9
+    dac_type: external
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    channel: mono
+    buffer_duration: 100ms
+    audio_dac: es8311_dac
+  - platform: mixer
+    id: spk_mixer
+    output_speaker: i2s_speaker
+    num_channels: 1
+    source_speakers:
+      - id: ann_mixer_input
+        timeout: never
+      - id: media_mixer_input
+        timeout: never
+  - platform: resampler
+    id: media_resampler
+    output_speaker: media_mixer_input
+  - platform: resampler
+    id: ann_resampler
+    output_speaker: ann_mixer_input
+
+# Sendspin: Music Assistant vindt het display zelf als speler (multiroom, in sync)
+sendspin:
+
+media_source:
+  - platform: sendspin
+    id: sendspin_source
+    task_stack_in_psram: true
+  - platform: audio_http
+    id: http_media_source
+  - platform: audio_http
+    id: http_ann_source
+
+media_player:
+  - platform: speaker_source
+    id: display_speler
+    name: Speaker
+    icon: mdi:speaker
+    volume_initial: 100%
+    volume_max: 75%   # 75% van de ES8311 = 0 dB; hoger = overstuurd (tot +32 dB)
+    announcement_volume: 100%
+    media_pipeline:
+      speaker: media_resampler
+      format: FLAC
+      num_channels: 1
+      sources:
+        - sendspin_source
+        - http_media_source
+    announcement_pipeline:
+      speaker: ann_resampler
+      format: FLAC
+      num_channels: 1
+      sources:
+        - http_ann_source
+    on_announcement:
+      - mixer_speaker.apply_ducking:
+          id: media_mixer_input
+          decibel_reduction: 20
+          duration: 0.5s
+    on_state:
+      - if:
+          condition:
+            not:
+              media_player.is_announcing:
+          then:
+            - mixer_speaker.apply_ducking:
+                id: media_mixer_input
+                decibel_reduction: 0
+                duration: 1.0s
 
 
 # ---------- Scherm: JD9365DA "8904ANT" 720x720 ----------
@@ -491,6 +618,26 @@ substitutions:
   i_wolk: "\U000F0590"       # weather-cloudy
   i_volume: "\U000F057E"     # volume-high
   i_thermo: "\U000F050F"     # thermometer
+  i_flash: "\U000F0241"      # flash (stroom)
+  i_omhoog: "\U000F0143"     # chevron-up
+  i_omlaag: "\U000F0140"     # chevron-down
+  i_stop: "\U000F04DB"
+  i_zonwering: "\U000F00AC"  # blinds
+  i_batterij: "\U000F0079"
+  w_sunny: "\U000F0599"
+  w_cloudy: "\U000F0590"
+  w_partly: "\U000F0595"
+  w_rainy: "\U000F0597"
+  w_pouring: "\U000F0596"
+  w_snowy: "\U000F0598"
+  w_snowyrainy: "\U000F067F"
+  w_fog: "\U000F0591"
+  w_lightning: "\U000F0593"
+  w_lightningrainy: "\U000F067E"
+  w_night: "\U000F0594"
+  w_nightpartly: "\U000F0F31"
+  w_windy: "\U000F059D"
+  w_hail: "\U000F0592"
   mdi_font: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
 
 switch:
@@ -500,6 +647,21 @@ switch:
     name: "Backlight enable"
     pin: GPIO33
     restore_mode: ALWAYS_ON
+  # PA_CTRL = GPIO53: NS4150B-speakerversterker aan (uit display-test v0.4.0)
+  - platform: gpio
+    id: speaker_versterker
+    name: "Speakerversterker"
+    icon: mdi:amplifier
+    pin: GPIO53
+    restore_mode: ALWAYS_ON
+    entity_category: config
+  - platform: template
+    id: sw_kleur
+    name: "Bol kleurt mee met stroom"
+    icon: mdi:palette
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
   - platform: template
     id: sw_meten
     name: "Bol meetwaarden tonen"
@@ -532,11 +694,22 @@ image:
     resize: 396x396
     update_interval: never
     on_download_finished:
-      - lvgl.image.update: {id: th_hoes_img, src: hoes_groot}
       - lvgl.image.update: {id: mz_hoes_img, src: hoes_groot}
-      - lvgl.widget.show: [th_hoes_img, mz_hoes_img]
+      - lvgl.widget.show: mz_hoes_img
     on_error:
-      - lvgl.widget.hide: [th_hoes_img, mz_hoes_img]
+      - lvgl.widget.hide: mz_hoes_img
+  - platform: online_image
+    id: hoes_mid
+    url: "${ma_url}/favicon.png"
+    format: AUTO
+    type: RGB565
+    resize: 300x300
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update: {id: th_hoes_img, src: hoes_mid}
+      - lvgl.widget.show: th_hoes_img
+    on_error:
+      - lvgl.widget.hide: th_hoes_img
   - platform: online_image
     id: hoes_klein
     url: "${ma_url}/favicon.png"
@@ -562,6 +735,13 @@ font:
     glyphsets: [GF_Latin_Core]
   - file: "gfonts://JetBrains Mono"
     id: f_s13
+    size: 13
+    glyphsets: [GF_Latin_Core]
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 700
+    id: f_s13b
     size: 13
     glyphsets: [GF_Latin_Core]
   - file: "gfonts://JetBrains Mono"
@@ -596,6 +776,17 @@ font:
     id: f_weer
     size: 52
     glyphs: "0123456789-,°"
+  - file: "gfonts://JetBrains Mono"
+    id: f_s30
+    size: 30
+    glyphs: "0123456789 W-,°"
+  - file:
+      type: gfonts
+      family: JetBrains Mono
+      weight: 700
+    id: f_badge
+    size: 12
+    glyphs: "PGR"
   - file: "${mdi_font}"
     id: i24
     size: 24
@@ -603,7 +794,10 @@ font:
     glyphs: &iconen ["${i_lamp}", "${i_lamp_uit}", "${i_tv}", "${i_power}", "${i_vuur}", "${i_play}",
                      "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_terug}", "${i_verder}",
                      "${i_plus}", "${i_min}", "${i_palet}", "${i_noot}", "${i_blad}", "${i_dobbel}",
-                     "${i_wolk}", "${i_volume}", "${i_thermo}"]
+                     "${i_wolk}", "${i_volume}", "${i_thermo}", "${i_flash}", "${i_omhoog}", "${i_omlaag}",
+                     "${i_stop}", "${i_zonwering}", "${i_batterij}", "${w_sunny}", "${w_cloudy}", "${w_partly}",
+                     "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}",
+                     "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
   - file: "${mdi_font}"
     id: i34
     size: 34
@@ -674,6 +868,18 @@ globals:
   - id: cl_doel_lok        # doeltemperatuur zoals op het scherm (vóór verzenden)
     type: float
     initial_value: "-1"
+  - id: str_zon            # aandeel zon in wat het huis nu gebruikt (0..1)
+    type: float
+    initial_value: "0"
+  - id: str_ok             # P1-meter bekend
+    type: bool
+    initial_value: "false"
+  - id: regen_tip          # 'droog komende 2 uur' e.d. (ook op Thuis)
+    type: std::string
+    initial_value: '""'
+  - id: cl_anim            # 0 = verwarming uit (grijs), 1 = aan, stookt niet (blauw), 2 = stookt (rood)
+    type: int
+    initial_value: "0"
   - id: sf_laatst
     type: std::string
     initial_value: '""'
@@ -768,6 +974,17 @@ sensor:
   - {platform: homeassistant, id: lt_b0, entity_id: light.woonkamer, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
   - {platform: homeassistant, id: lt_b1, entity_id: light.keuken, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
   - {platform: homeassistant, id: lt_b2, entity_id: light.eettafel, attribute: brightness, internal: true, on_value: {script.execute: lt_render}}
+  # stroom: P1 (+ van het net, - terug) en zonnepanelen
+  - {platform: homeassistant, id: str_p1, entity_id: sensor.p1_meter_3c39e7240afe_active_power, internal: true, on_value: {script.execute: str_render}}
+  - {platform: homeassistant, id: str_pv, entity_id: sensor.dle3a27053_pv_output_actual, internal: true, on_value: {script.execute: str_render}}
+  # afval: dagen tot ophalen
+  - {platform: homeassistant, id: af_pa, entity_id: sensor.afvalinfo_home_papier, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_gf, entity_id: sensor.afvalinfo_home_gft, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_pb, entity_id: sensor.afvalinfo_home_pbd, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_re, entity_id: sensor.afvalinfo_home_restafval, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  # zonwering eettafel
+  - {platform: homeassistant, id: zw_pos, entity_id: cover.eettafel_zonwering_eettafel, attribute: current_position, internal: true, on_value: {script.execute: zw_render}}
+  - {platform: homeassistant, id: zw_bat, entity_id: sensor.eettafel_zonwering_eettafel_batterij, internal: true, on_value: {script.execute: zw_render}}
   # buiten
   - {platform: homeassistant, id: weer_t, entity_id: weather.de_scholekster, attribute: temperature, internal: true, on_value: {script.execute: weer_render}}
 
@@ -789,11 +1006,18 @@ text_sensor:
   - {platform: homeassistant, id: cl_preset, entity_id: climate.living_room, attribute: preset_mode, internal: true, on_value: {script.execute: cl_render}}
   - {platform: homeassistant, id: tv_app, entity_id: media_player.bravia_tl2, attribute: app_id, internal: true, on_value: {script.execute: tv_render}}
   - {platform: homeassistant, id: weer_st, entity_id: weather.de_scholekster, internal: true, on_value: {script.execute: weer_render}}
+  # 'Uur|toestand|temp;...' en 'Dag|toestand|min|max;...' (automatisering voor de displays)
+  - {platform: homeassistant, id: weer_uren, entity_id: input_text.weer_uren_display, internal: true, on_value: {script.execute: weer_render}}
+  - {platform: homeassistant, id: weer_dagen, entity_id: input_text.weer_dagen_display, internal: true, on_value: {script.execute: weer_render}}
+  # Buienradar: 24 x 5 min als 'waarde|HH:MM ...'
+  - {platform: homeassistant, id: weer_regen, entity_id: sensor.neerslag_buienradar_regen_data, attribute: data, internal: true, on_value: {script.execute: regen_render}}
+  - {platform: homeassistant, id: zw_state, entity_id: cover.eettafel_zonwering_eettafel, internal: true, on_value: {script.execute: zw_render}}
 
 binary_sensor:
   - {platform: homeassistant, id: lt_0, entity_id: light.woonkamer, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
   - {platform: homeassistant, id: lt_1, entity_id: light.keuken, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
   - {platform: homeassistant, id: lt_2, entity_id: light.eettafel, internal: true, trigger_on_initial_state: true, on_state: {script.execute: lt_render}}
+  - {platform: homeassistant, id: zw_laden, entity_id: binary_sensor.eettafel_zonwering_eettafel_opladen, internal: true, on_state: {script.execute: zw_render}}
   - {platform: homeassistant, id: tv_aan, entity_id: media_player.bravia_tl2, internal: true, trigger_on_initial_state: true, on_state: {script.execute: tv_render}}
 
 # ---------------------------------------------------------------- scripts
@@ -808,10 +1032,6 @@ script:
           text_sensor::TextSensor *ar_s[3] = {id(mz_ar0), id(mz_ar1), id(mz_ar2)};
           text_sensor::TextSensor *pic_s[3] = {id(mz_pic0), id(mz_pic1), id(mz_pic2)};
           sensor::Sensor *vol_s[3] = {id(mz_v0), id(mz_v1), id(mz_v2)};
-          // HA geeft voor een ontbrekend attribuut soms letterlijk "None" / "unknown"
-          auto schoon = [](const std::string &v) -> std::string {
-            return (v == "None" || v == "none" || v == "unknown" || v == "unavailable") ? std::string() : v;
-          };
           std::string st[3];
           for (int k = 0; k < 3; k++) st[k] = st_s[k]->state;
 
@@ -828,7 +1048,7 @@ script:
 
           const std::string &s = st[pick];
           std::string status = std::string(s == "playing" ? "NU SPEELT · " : (s == "paused" ? "GEPAUZEERD · " : "STIL · ")) + naam[pick];
-          std::string ti = schoon(ti_s[pick]->state), ar = schoon(ar_s[pick]->state);
+          std::string ti = ti_s[pick]->state, ar = ar_s[pick]->state;
           lv_label_set_text(id(th_status), status.c_str());
           lv_label_set_text(id(th_titel), ti.empty() ? "niets aan het spelen" : ti.c_str());
           lv_label_set_text(id(th_artiest), ar.c_str());
@@ -863,8 +1083,8 @@ script:
           if (speelt_k >= 0) {
             std::string bs = std::string("NU SPEELT · ") + naam[speelt_k];
             lv_label_set_text(id(bol_mz_status), bs.c_str());
-            lv_label_set_text(id(bol_mz_titel), schoon(ti_s[speelt_k]->state).c_str());
-            lv_label_set_text(id(bol_mz_artiest), schoon(ar_s[speelt_k]->state).c_str());
+            lv_label_set_text(id(bol_mz_titel), ti_s[speelt_k]->state.c_str());
+            lv_label_set_text(id(bol_mz_artiest), ar_s[speelt_k]->state.c_str());
             lv_obj_remove_flag(id(bol_strook), LV_OBJ_FLAG_HIDDEN);
             lv_obj_add_flag(id(bol_tik), LV_OBJ_FLAG_HIDDEN);
           } else {
@@ -873,7 +1093,7 @@ script:
           }
 
           // hoes: van de speler die we tonen (relatief adres = via HA)
-          std::string u = schoon(pic_s[pick]->state);
+          std::string u = pic_s[pick]->state;
           if (!u.empty() && u[0] == '/') u = std::string("${ha_url}") + u;
           if (u != id(mz_url)) {
             id(mz_url) = u;
@@ -887,6 +1107,8 @@ script:
               if (q != std::string::npos) klein.replace(q, 8, "size=160");   // Music Assistant: 80/160/256/512
               id(hoes_groot)->set_url(u);
               id(hoes_groot)->update();
+              id(hoes_mid)->set_url(u);
+              id(hoes_mid)->update();
               id(hoes_klein)->set_url(klein);
               id(hoes_klein)->update();
             }
@@ -938,12 +1160,14 @@ script:
           bool on[3] = {id(lt_0).state, id(lt_1).state, id(lt_2).state};
           sensor::Sensor *b_s[3] = {id(lt_b0), id(lt_b1), id(lt_b2)};
           int n = (int) on[0] + (int) on[1] + (int) on[2];
-          lv_obj_set_style_bg_color(id(th_lamp), lv_color_hex(n ? 0xF2C46B : 0x1A1A1D), 0);
-          lv_obj_set_style_text_color(id(th_lamp_ic), lv_color_hex(n ? 0x050506 : 0xEDEDED), 0);
-          lv_label_set_text(id(th_lamp_ic), n ? "${i_lamp}" : "${i_lamp_uit}");
-          lv_label_set_text(id(th_lamp_lbl), n ? "lampen\naan" : "lampen\nuit");
           char t[24];
           if (n) snprintf(t, sizeof(t), "%d van 3 aan", n); else snprintf(t, sizeof(t), "alles uit");
+          lv_obj_set_style_bg_color(id(th_lamp), lv_color_hex(n ? 0xF2C46B : 0x141416), 0);
+          lv_obj_set_style_text_color(id(th_lamp_ic), lv_color_hex(n ? 0x050506 : 0xEDEDED), 0);
+          lv_obj_set_style_text_color(id(th_lamp_naam), lv_color_hex(n ? 0x050506 : 0xEDEDED), 0);
+          lv_obj_set_style_text_color(id(th_lamp_lbl), lv_color_hex(n ? 0x3A2C10 : 0xB5B5B5), 0);
+          lv_label_set_text(id(th_lamp_ic), n ? "${i_lamp}" : "${i_lamp_uit}");
+          lv_label_set_text(id(th_lamp_lbl), t);
           lv_label_set_text(id(th_rij_lamp), t);
 
           lv_obj_t *knop[3] = {id(lt_knop0), id(lt_knop1), id(lt_knop2)};
@@ -1024,16 +1248,14 @@ script:
           bool aan = id(cl_mode).state == "heat";
           bool stookt = id(cl_actie).state == "heating";
           bool eco = id(cl_preset).state == "eco";
-          uint32_t ic = stookt ? 0xF08A2E : (aan ? 0x8C8C8C : 0x3A3A3E);
+          id(cl_anim) = stookt ? 2 : (aan ? 1 : 0);   // puntjes: rood / blauw / grijs
           const char *wat = stookt ? "stookt" : (aan ? "op temperatuur" : "verwarming uit");
           std::string c = fmt(cur), d = fmt(doel);
           lv_label_set_text(id(th_kl_temp), c.c_str());
-          lv_obj_set_style_text_color(id(th_kl_ic), lv_color_hex(ic), 0);
-          std::string t = "doel " + d + "\n" + wat;
+          std::string t = "doel " + d + "\n" + (stookt ? "stookt" : (aan ? "op temp." : "uit"));
           lv_label_set_text(id(th_kl_txt), t.c_str());
           lv_label_set_text(id(kl_temp), c.c_str());
           lv_label_set_text(id(kl_status), wat);
-          lv_obj_set_style_text_color(id(kl_ic), lv_color_hex(ic), 0);
           lv_label_set_text(id(kl_doel), d.c_str());
           lv_label_set_text(id(kl_mode_lbl), aan ? "verwarming aan" : "verwarming uit");
           lv_obj_set_style_bg_color(id(kl_mode), lv_color_hex(aan ? 0xF08A2E : 0x141416), 0);
@@ -1087,10 +1309,11 @@ script:
             for (auto &ch : a) ch = tolower((unsigned char) ch);
             for (auto &x : apps) if (a.find(x.key) != std::string::npos) { hit = &x; break; }
           }
-          lv_obj_set_style_bg_color(id(th_tv), lv_color_hex(on ? 0xEDEDED : 0x1A1A1D), 0);
+          lv_obj_set_style_bg_color(id(th_tv), lv_color_hex(on ? 0xEDEDED : 0x141416), 0);
           lv_obj_set_style_text_color(id(th_tv_ic), lv_color_hex(on ? 0x050506 : 0xEDEDED), 0);
-          lv_label_set_text(id(th_tv_lbl), on ? "tv\naan" : "tv\nuit");
-          lv_label_set_text(id(th_rij_tv), on ? (hit ? hit->naam : "aan") : "uit");
+          lv_obj_set_style_text_color(id(th_tv_naam), lv_color_hex(on ? 0x050506 : 0xEDEDED), 0);
+          lv_obj_set_style_text_color(id(th_tv_lbl), lv_color_hex(on ? 0x3A3A3E : 0xB5B5B5), 0);
+          lv_label_set_text(id(th_tv_lbl), on ? (hit ? hit->naam : "aan") : "uit");
 
           lv_obj_set_style_bg_color(id(tv_scherm), lv_color_hex(on ? (hit ? hit->bg : 0x10141C) : 0x0B0B0C), 0);
           if (on) {
@@ -1136,22 +1359,221 @@ script:
             entity_id: remote.teevee
             activity: !lambda 'return adres;'
 
-  # ---- weer
+  # ---- weer: Thuis-kaart, nu, per uur en 5 dagen
   - id: weer_render
     then:
       - lambda: |-
-          static const char *k[][2] = {
-            {"clear-night", "helder"}, {"cloudy", "bewolkt"}, {"fog", "mist"}, {"hail", "hagel"},
-            {"lightning", "onweer"}, {"lightning-rainy", "onweer"}, {"partlycloudy", "half bewolkt"},
-            {"pouring", "stortregen"}, {"rainy", "regen"}, {"snowy", "sneeuw"}, {"snowy-rainy", "natte sneeuw"},
-            {"sunny", "zonnig"}, {"windy", "wind"}, {"windy-variant", "wind"}, {"exceptional", "bijzonder"}};
-          std::string w = id(weer_st).state, nl = w;
-          for (auto &x : k) if (w == x[0]) { nl = x[1]; break; }
+          struct W { const char *k, *nl, *ic; };
+          static const W tab[] = {
+            {"clear-night", "helder", "${w_night}"}, {"cloudy", "bewolkt", "${w_cloudy}"}, {"fog", "mist", "${w_fog}"},
+            {"hail", "hagel", "${w_hail}"}, {"lightning", "onweer", "${w_lightning}"},
+            {"lightning-rainy", "onweer", "${w_lightningrainy}"}, {"partlycloudy", "half bewolkt", "${w_partly}"},
+            {"pouring", "stortregen", "${w_pouring}"}, {"rainy", "regen", "${w_rainy}"}, {"snowy", "sneeuw", "${w_snowy}"},
+            {"snowy-rainy", "natte sneeuw", "${w_snowyrainy}"}, {"sunny", "zonnig", "${w_sunny}"},
+            {"windy", "wind", "${w_windy}"}, {"windy-variant", "wind", "${w_windy}"}, {"exceptional", "bijzonder", "${w_cloudy}"}};
+          auto zoek = [&](const std::string &k) -> const W * {
+            for (auto &x : tab) if (k == x.k) return &x;
+            return nullptr;
+          };
+          auto graden = [](float v, bool komma) -> std::string {
+            if (std::isnan(v)) return "--°";
+            char b[16];
+            if (komma) { snprintf(b, sizeof(b), "%.1f°", v); for (char *p = b; *p; p++) if (*p == '.') *p = ','; }
+            else snprintf(b, sizeof(b), "%d°", (int) lroundf(v));
+            return b;
+          };
+          auto splits = [](const std::string &s, char c) {
+            std::vector<std::string> v; size_t a = 0;
+            while (true) { size_t b = s.find(c, a); v.push_back(s.substr(a, b == std::string::npos ? std::string::npos : b - a)); if (b == std::string::npos) break; a = b + 1; }
+            return v;
+          };
+
+          // nu
+          const W *nu = zoek(id(weer_st).state);
+          std::string nl = nu ? nu->nl : id(weer_st).state;
+          const char *ic = nu ? nu->ic : "${w_cloudy}";
           float t = id(weer_t).state;
-          char b[48];
-          if (std::isnan(t)) snprintf(b, sizeof(b), "%s", nl.c_str());
-          else { snprintf(b, sizeof(b), "%.1f° · %s", t, nl.c_str()); for (char *p = b; *p; p++) if (*p == '.') { *p = ','; break; } }
-          lv_label_set_text(id(th_rij_weer), b);
+          std::string g1 = graden(t, true), g0 = graden(t, false);
+          lv_label_set_text(id(th_wr_temp), g0.c_str());
+          lv_label_set_text(id(th_wr_ic), ic);
+          lv_label_set_text(id(wr_temp), g1.c_str());
+          lv_label_set_text(id(wr_ic), ic);
+          lv_label_set_text(id(wr_toestand), nl.c_str());
+          std::string thuis = nl + (id(regen_tip).empty() ? std::string("") : " · " + id(regen_tip));
+          lv_label_set_text(id(th_wr_txt), thuis.c_str());
+
+          // per uur: 'uur|toestand|temp'
+          lv_obj_t *uu[8] = {id(wu_u0), id(wu_u1), id(wu_u2), id(wu_u3), id(wu_u4), id(wu_u5), id(wu_u6), id(wu_u7)};
+          lv_obj_t *ui[8] = {id(wu_i0), id(wu_i1), id(wu_i2), id(wu_i3), id(wu_i4), id(wu_i5), id(wu_i6), id(wu_i7)};
+          lv_obj_t *ut[8] = {id(wu_t0), id(wu_t1), id(wu_t2), id(wu_t3), id(wu_t4), id(wu_t5), id(wu_t6), id(wu_t7)};
+          auto uren = splits(id(weer_uren).state, ';');
+          for (int k = 0; k < 8; k++) {
+            if (k < (int) uren.size()) {
+              auto f = splits(uren[k], '|');
+              if (f.size() >= 3) {
+                std::string u = f[0] + ":00";
+                const W *w = zoek(f[1]);
+                std::string tt = f[2] + "°";
+                lv_label_set_text(uu[k], u.c_str());
+                lv_label_set_text(ui[k], w ? w->ic : "${w_cloudy}");
+                lv_label_set_text(ut[k], tt.c_str());
+                continue;
+              }
+            }
+            lv_label_set_text(uu[k], ""); lv_label_set_text(ui[k], ""); lv_label_set_text(ut[k], "");
+          }
+
+          // 5 dagen: 'Dag|toestand|min|max'
+          lv_obj_t *dn[5] = {id(wd_n0), id(wd_n1), id(wd_n2), id(wd_n3), id(wd_n4)};
+          lv_obj_t *di[5] = {id(wd_i0), id(wd_i1), id(wd_i2), id(wd_i3), id(wd_i4)};
+          lv_obj_t *dmax[5] = {id(wd_x0), id(wd_x1), id(wd_x2), id(wd_x3), id(wd_x4)};
+          lv_obj_t *dmin[5] = {id(wd_m0), id(wd_m1), id(wd_m2), id(wd_m3), id(wd_m4)};
+          auto dagen = splits(id(weer_dagen).state, ';');
+          for (int k = 0; k < 5; k++) {
+            if (k < (int) dagen.size()) {
+              auto f = splits(dagen[k], '|');
+              if (f.size() >= 4) {
+                std::string naam = f[0];
+                for (auto &ch : naam) ch = tolower((unsigned char) ch);
+                const W *w = zoek(f[1]);
+                std::string mx = f[3] + "°", mn = f[2] + "°";
+                lv_label_set_text(dn[k], naam.c_str());
+                lv_label_set_text(di[k], w ? w->ic : "${w_cloudy}");
+                lv_label_set_text(dmax[k], mx.c_str());
+                lv_label_set_text(dmin[k], mn.c_str());
+                continue;
+              }
+            }
+            lv_label_set_text(dn[k], ""); lv_label_set_text(di[k], ""); lv_label_set_text(dmax[k], ""); lv_label_set_text(dmin[k], "");
+          }
+
+  # ---- regen komende 2 uur (Buienradar 0..255; mm/u = 10^((v-109)/32))
+  - id: regen_render
+    then:
+      - lambda: |-
+          std::string s = id(weer_regen).state;
+          int val[24]; std::string tm[24]; int n = 0;
+          size_t a = 0;
+          while (n < 24 && a < s.size()) {
+            size_t b = s.find(' ', a);
+            std::string e = s.substr(a, b == std::string::npos ? std::string::npos : b - a);
+            size_t p = e.find('|');
+            if (p != std::string::npos) { val[n] = atoi(e.substr(0, p).c_str()); tm[n] = e.substr(p + 1); n++; }
+            if (b == std::string::npos) break;
+            a = b + 1;
+          }
+          lv_obj_t *rb[12] = {id(wr_b0), id(wr_b1), id(wr_b2), id(wr_b3), id(wr_b4), id(wr_b5),
+                              id(wr_b6), id(wr_b7), id(wr_b8), id(wr_b9), id(wr_b10), id(wr_b11)};
+          for (int k = 0; k < 12; k++) {
+            int v0 = 2 * k < n ? val[2 * k] : 0, v1 = 2 * k + 1 < n ? val[2 * k + 1] : 0;
+            int v = std::max(v0, v1);
+            int h = v <= 0 ? 2 : std::max(6, std::min(100, (v - 60) * 100 / 100));
+            lv_obj_set_height(rb[k], h);
+            lv_obj_set_y(rb[k], 150 - h);
+            lv_obj_set_style_bg_color(rb[k], lv_color_hex(v <= 0 ? 0x2A2A2E : (v < 109 ? 0x4C8DFF : (v < 131 ? 0x2E6BFF : 0xE5534B))), 0);
+          }
+          lv_obj_t *rt[3] = {id(wr_t0), id(wr_t1), id(wr_t2)};
+          for (int i = 0; i < 3; i++) lv_label_set_text(rt[i], (6 + i * 6) < n ? tm[6 + i * 6].c_str() : "");
+          std::string t;
+          if (n == 0) t = "geen regendata";
+          else if (val[0] > 0) {
+            int e = -1; for (int k = 1; k < n; k++) if (val[k] <= 0) { e = k; break; }
+            t = e < 0 ? std::string("regen, houdt aan") : "regen nu, droog om " + tm[e];
+          } else {
+            int b = -1; for (int k = 1; k < n; k++) if (val[k] > 0) { b = k; break; }
+            if (b < 0) t = "droog komende 2 uur";
+            else { char m[40]; snprintf(m, sizeof(m), "regen om %s", tm[b].c_str()); t = m; }
+          }
+          id(regen_tip) = n == 0 ? std::string("") : t;
+          lv_label_set_text(id(wr_tip), t.c_str());
+      - script.execute: weer_render
+
+  # ---- stroom: P1 + zon -> getal, richting en de kleur van de bol
+  - id: str_render
+    then:
+      - lambda: |-
+          float p1 = id(str_p1).state, pv = id(str_pv).state;
+          bool ok = !std::isnan(p1);
+          if (std::isnan(pv) || pv < 0) pv = 0;
+          float zon = 0.0f;
+          if (ok) {
+            if (p1 <= 0.0f) zon = 1.0f;                       // we leveren terug: alles van de zon
+            else { float verbruik = p1 + pv; zon = verbruik > 1.0f ? pv / verbruik : 0.0f; }
+            if (zon < 0.0f) zon = 0.0f;
+            if (zon > 1.0f) zon = 1.0f;
+          }
+          id(str_ok) = ok;
+          id(str_zon) = zon;
+          char w[24], r[48];
+          if (ok) {
+            snprintf(w, sizeof(w), "%d W", (int) lroundf(fabsf(p1)));
+            if (p1 >= 0) snprintf(r, sizeof(r), "van het net · zon %d%%", (int) lroundf(zon * 100.0f));
+            else snprintf(r, sizeof(r), "terug naar het net");
+          } else { snprintf(w, sizeof(w), "-- W"); r[0] = 0; }
+          lv_label_set_text(id(bol_str_w), w);
+          lv_label_set_text(id(bol_str_r), r);
+          lv_label_set_text(id(th_rij_str), w);
+          lv_label_set_text(id(th_rij_str_naam), (ok && p1 < 0) ? "terug naar net" : "van het net");
+
+  # ---- afval: vandaag / morgen / 'ma 7 dec'
+  - id: afval_render
+    then:
+      - lambda: |-
+          static const char *dag[] = {"zo", "ma", "di", "wo", "do", "vr", "za"};
+          static const char *mnd[] = {"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"};
+          auto wanneer = [&](float d) -> std::string {
+            if (std::isnan(d)) return "-";
+            int n = (int) lroundf(d);
+            if (n <= 0) return "vandaag";
+            if (n == 1) return "morgen";
+            auto t = id(system_time).now();
+            if (!t.is_valid()) { char b[16]; snprintf(b, sizeof(b), "over %d dagen", n); return b; }
+            ESPTime x = ESPTime::from_epoch_local(t.timestamp + (time_t) n * 86400);
+            char b[20]; snprintf(b, sizeof(b), "%s %d %s", dag[x.day_of_week - 1], x.day_of_month, mnd[x.month - 1]);
+            return b;
+          };
+          auto zet = [&](lv_obj_t *lbl, float d) {
+            std::string s = wanneer(d);
+            lv_label_set_text(lbl, s.c_str());
+            bool binnenkort = !std::isnan(d) && d < 1.5f;
+            lv_obj_set_style_text_color(lbl, lv_color_hex(binnenkort ? 0xEDEDED : 0xB5B5B5), 0);
+            lv_obj_set_style_text_font(lbl, binnenkort ? id(f_s13b) : id(f_s13), 0);
+          };
+          zet(id(th_af0), id(af_pa).state);
+          zet(id(th_af1), id(af_gf).state);
+          float pb = id(af_pb).state, re = id(af_re).state;
+          const char *naam = "pmd + rest", *letter = "P";
+          float d = pb;
+          if (!std::isnan(pb) && !std::isnan(re) && lroundf(pb) != lroundf(re)) {
+            if (re < pb) { naam = "restafval"; letter = "R"; d = re; } else { naam = "pmd"; }
+          } else if (std::isnan(pb)) { naam = "restafval"; letter = "R"; d = re; }
+          lv_label_set_text(id(th_af2_naam), naam);
+          lv_label_set_text(id(th_af2_let), letter);
+          zet(id(th_af2), d);
+
+  # ---- zonwering eettafel
+  - id: zw_render
+    then:
+      - lambda: |-
+          std::string s = id(zw_state).state;
+          float pos = id(zw_pos).state, bat = id(zw_bat).state;
+          bool laadt = id(zw_laden).state;
+          int p = std::isnan(pos) ? -1 : (int) lroundf(pos);
+          char st[40];
+          if (s == "opening") snprintf(st, sizeof(st), "gaat omhoog");
+          else if (s == "closing") snprintf(st, sizeof(st), "gaat omlaag");
+          else if (s == "closed" || p == 0) snprintf(st, sizeof(st), "dicht (omlaag)");
+          else if (p >= 0) snprintf(st, sizeof(st), "%d%% open", p);
+          else snprintf(st, sizeof(st), "-");
+          lv_label_set_text(id(zw_stand), st);
+          lv_label_set_text(id(th_rij_zw), st);
+          char b[32];
+          if (laadt) snprintf(b, sizeof(b), "laadt op");
+          else if (!std::isnan(bat)) snprintf(b, sizeof(b), "batterij %d%%", (int) lroundf(bat));
+          else b[0] = 0;
+          lv_label_set_text(id(zw_bat_lbl), b);
+          lv_obj_set_style_text_color(id(zw_bat_lbl), lv_color_hex(!laadt && !std::isnan(bat) && bat < 20 ? 0xE5534B : 0x8C8C8C), 0);
+          lv_obj_set_width(id(zw_vul), p > 0 ? (p * 300) / 100 : 0);
 
 interval:
   # ---- één beeld: bol in rust, of een overgang (max ~60 per seconde)
@@ -1159,7 +1581,7 @@ interval:
     then:
       - lambda: |-
           int fase = id(bol_fase);
-          if (fase == 2) return;                // Thuis: LVGL tekent
+          if (fase == 2) return;                // LVGL-pagina's: LVGL tekent
           if (!id(bol_beeld) || !id(bol_opvang)) return;
 
           // vaste maten uit de mockup
@@ -1167,16 +1589,15 @@ interval:
           constexpr int X0 = 123, X1 = 597, Y0 = 103, Y1 = 577;   // vierkant rond de bol
           constexpr int W = X1 - X0, H = Y1 - Y0;                 // 474x474
           constexpr int MAXN = 1500;
-          constexpr float KLEUR = 237.0f;       // #EDEDED
           constexpr int RIJ = 720 * 3;
 
-          static float ux[MAXN], uy[MAXN], uz[MAXN];
+          static float ux[MAXN], uy[MAXN], uz[MAXN], kans[MAXN];
           static int gebouwd = 0;
           static float hoek = 0.0f, t_tot = 0.0f;
           static uint32_t vorige_us = 0;
-          // overgang: begin (a), eind (b), helderheid, grootte, vertraging
+          // overgang: begin (a), eind (b), helderheid, kleur, grootte, vertraging
           static float ax[MAXN], ay[MAXN], bx[MAXN], by[MAXN], av[MAXN], vertr[MAXN];
-          static uint8_t klas[MAXN];
+          static uint8_t kb[MAXN], kg[MAXN], kr[MAXN], klas[MAXN];
           static uint32_t start_us = 0, ov_beelden = 0;
           static uint32_t rnd = 12345;
           // bol in rust: eigen blok + lijst van gezette pixels
@@ -1203,6 +1624,8 @@ interval:
               float r = sqrtf(1.0f - y * y);
               float t = ga * i;
               ux[i] = cosf(t) * r; uy[i] = y; uz[i] = sinf(t) * r;
+              float h = sinf(i * 12.9898f) * 43758.5453f;   // vaste 'dobbelsteen' per puntje: groen of oranje
+              kans[i] = h - floorf(h);
             }
             gebouwd = n;
           }
@@ -1226,8 +1649,17 @@ interval:
             z2 = uy[i] * st + z * ct;
             sx = CX + x * R;
           };
-          auto helder = [&](float z2) { float v = (0.18f + (z2 + 1.0f) * 0.41f) * KLEUR; return v > 255.0f ? 255.0f : v; };
+          // helderheid 0,18 (achter) .. 1,0 (voor)
+          auto helder = [](float z2) { float v = 0.18f + (z2 + 1.0f) * 0.41f; return v > 1.0f ? 1.0f : v; };
           auto klasse = [](float z2) -> uint8_t { return z2 < -0.3f ? 0 : (z2 < 0.45f ? 1 : 2); };
+          // kleur van puntje i (b, g, r): wit, of oranje (net) / groen (zon) naar het zonaandeel
+          const bool kleuren = id(sw_kleur).state && id(str_ok);
+          const float zon = id(str_zon);
+          auto kleur = [&](int i, uint8_t &b, uint8_t &g, uint8_t &r) {
+            if (!kleuren) { b = g = r = 0xED; return; }
+            if (kans[i] < zon) { r = 0x3D; g = 0xBE; b = 0x6A; }   // #3DBE6A zon / terug
+            else { r = 0xF0; g = 0x8A; b = 0x2E; }                  // #F08A2E van het net
+          };
           // afstand vanaf (px,py) in richting (dx,dy) tot 6 px van de rand
           auto tot_rand = [](float px, float py, float dx, float dy) {
             float te = 1e9f;
@@ -1237,20 +1669,26 @@ interval:
           };
 
           lv_display_t *disp = lv_display_get_default();
+          // LVGL telt aan/uit op (teller); zet hem precies op aan (1) of uit (0)
+          auto teken = [&](bool aan) {
+            for (int i = 0; i < 16 && lv_display_is_invalidation_enabled(disp) != aan; i++)
+              lv_display_enable_invalidation(disp, aan);
+          };
           // huidige LVGL-pagina één keer opvangen (24-bit) zonder hem te laten zien
           auto opvangen = [&]() {
             uint32_t tv = micros();
-            lv_display_enable_invalidation(disp, true);
+            teken(true);
             lv_obj_invalidate(lv_screen_active());
             id(bol_vangen) = true;
             lv_refr_now(disp);
             id(bol_vangen) = false;
-            lv_display_enable_invalidation(disp, false);   // LVGL tekent even niets
+            teken(false);                   // LVGL tekent even niets
             ESP_LOGI("bol", "pagina opgevangen in %u ms", (unsigned) ((micros() - tv) / 1000));
           };
 
           // ---------------- start uiteenspatten
           if (fase == 4) {
+            { lv_indev_t *in = lv_indev_get_next(nullptr); if (in) lv_indev_wait_release(in); }
             id(lvgl_main)->show_page(id(bol_doel), LV_SCREEN_LOAD_ANIM_NONE, 0);
             opvangen();
             const float tx = id(bol_tx), ty = id(bol_ty);
@@ -1258,6 +1696,7 @@ interval:
               float sx, sy, z2;
               proj(i, sx, sy, z2);
               ax[i] = sx; ay[i] = sy; av[i] = helder(z2); klas[i] = klasse(z2);
+              kleur(i, kb[i], kg[i], kr[i]);
               float dx = sx - tx, dy = sy - ty, afst = sqrtf(dx * dx + dy * dy);
               if (afst < 1.0f) { float h = rnd01() * 6.2831853f; dx = cosf(h); dy = sinf(h); afst = 1.0f; }
               else { dx /= afst; dy /= afst; }
@@ -1271,7 +1710,7 @@ interval:
           }
           // ---------------- start terug naar de bol
           else if (fase == 5) {
-            opvangen();                         // Thuis zoals hij nu is
+            opvangen();                         // de pagina zoals hij nu is
             id(lvgl_main)->show_page(id(page_bol)->index, LV_SCREEN_LOAD_ANIM_NONE, 0);
             for (int i = 0; i < n; i++) {
               float h = rnd01() * 6.2831853f, dx = cosf(h), dy = sinf(h);
@@ -1300,17 +1739,17 @@ interval:
             if (off > 0) memset(F, 0, off * RIJ);
             if (off < 720) memcpy(F + off * RIJ, S, (720 - off) * RIJ);
 
-            auto zet = [&](int x, int y, uint8_t g) {
+            auto zet = [&](int x, int y, uint8_t b, uint8_t g, uint8_t r) {
               if ((unsigned) x >= 720u || (unsigned) y >= 720u) return;
               uint8_t *q = F + (y * 720 + x) * 3;
-              if (q[0] < g) q[0] = g;
+              if (q[0] < b) q[0] = b;
               if (q[1] < g) q[1] = g;
-              if (q[2] < g) q[2] = g;
+              if (q[2] < r) q[2] = r;
             };
-            auto stip = [&](int x, int y, uint8_t g, uint8_t k) {
-              zet(x, y, g);
-              if (k == 1) { zet(x + 1, y, g); zet(x, y + 1, g); zet(x + 1, y + 1, g); }
-              else if (k == 2) { zet(x - 1, y, g); zet(x + 1, y, g); zet(x, y - 1, g); zet(x, y + 1, g); }
+            auto stip = [&](int x, int y, uint8_t b, uint8_t g, uint8_t r, uint8_t k) {
+              zet(x, y, b, g, r);
+              if (k == 1) { zet(x + 1, y, b, g, r); zet(x, y + 1, b, g, r); zet(x + 1, y + 1, b, g, r); }
+              else if (k == 2) { zet(x - 1, y, b, g, r); zet(x + 1, y, b, g, r); zet(x, y - 1, b, g, r); zet(x, y + 1, b, g, r); }
             };
 
             if (fase == 1) {
@@ -1318,17 +1757,19 @@ interval:
               if (vaag < 0.0f) vaag = 0.0f;
               for (int i = 0; i < n; i++) {
                 const float e = ease_out((t - vertr[i]) / 0.7f);
-                const int g = (int) (av[i] * vaag);
-                if (g > 0) stip((int) (ax[i] + (bx[i] - ax[i]) * e), (int) (ay[i] + (by[i] - ay[i]) * e), (uint8_t) g, klas[i]);
+                const float f = av[i] * vaag;
+                if (f > 0.0f)
+                  stip((int) (ax[i] + (bx[i] - ax[i]) * e), (int) (ay[i] + (by[i] - ay[i]) * e),
+                       (uint8_t) (kb[i] * f), (uint8_t) (kg[i] * f), (uint8_t) (kr[i] * f), klas[i]);
               }
               if (t < 0.6f) {                   // ring vanaf de vinger
                 const float u = t / 0.6f, r = 20.0f + 180.0f * ease_out(u);
-                const uint8_t g = (uint8_t) (KLEUR * 0.45f * (1.0f - u));
+                const uint8_t g = (uint8_t) (237.0f * 0.45f * (1.0f - u));
                 const int stappen = (int) (6.2831853f * r);
                 const float tx = id(bol_tx), ty = id(bol_ty);
                 for (int k = 0; k < stappen; k++) {
                   const float h = k * 6.2831853f / stappen;
-                  zet((int) (tx + cosf(h) * r), (int) (ty + sinf(h) * r), g);
+                  zet((int) (tx + cosf(h) * r), (int) (ty + sinf(h) * r), g, g, g);
                 }
               }
             } else {
@@ -1338,8 +1779,11 @@ interval:
                 float sx, sy, z2;
                 proj(i, sx, sy, z2);            // doel = de draaiende bol van nu
                 const float e = ease_out((t - 0.15f - vertr[i]) / 0.75f);
+                uint8_t b, g, r;
+                kleur(i, b, g, r);
+                const float f = helder(z2) * a;
                 stip((int) (ax[i] + (sx - ax[i]) * e), (int) (ay[i] + (sy - ay[i]) * e),
-                     (uint8_t) (helder(z2) * a), klasse(z2));
+                     (uint8_t) (b * f), (uint8_t) (g * f), (uint8_t) (r * f), klasse(z2));
               }
             }
 
@@ -1351,10 +1795,10 @@ interval:
             if (t >= 1.0f) {
               ESP_LOGI("bol", "%s: %u beelden in %.0f ms (%.0f fps)", fase == 1 ? "uiteenspatten" : "terug",
                        (unsigned) ov_beelden, echt * 1000.0f, ov_beelden / echt);
-              lv_display_enable_invalidation(disp, true);
+              teken(true);
               lv_obj_t *scr = lv_screen_active();
               if (fase == 1) {
-                lv_obj_invalidate(scr);         // Thuis: zelfde beeld, nu door LVGL
+                lv_obj_invalidate(scr);         // de pagina: zelfde beeld, nu door LVGL
                 id(bol_fase) = 2;
               } else {
                 // bol-pagina: alles behalve het vierkant van de bol (daar tekent de bol)
@@ -1369,7 +1813,7 @@ interval:
             return;
           }
 
-          // ---------------- bol in rust (directe route, v0.3.0)
+          // ---------------- bol in rust (directe route)
           uint32_t t0 = micros();
           if (nvlek < 0) { memset(d, 0, W * H * 3); nvlek = 0; }
           for (int k = 0; k < nvlek; k++) {     // alleen vorige puntjes wissen
@@ -1380,16 +1824,21 @@ interval:
           for (int i = 0; i < n; i++) {
             float sx, sy, z2;
             proj(i, sx, sy, z2);
-            const uint8_t g = (uint8_t) helder(z2);
+            uint8_t cb, cg, cr;
+            kleur(i, cb, cg, cr);
+            const float f = helder(z2);
+            const uint8_t b = (uint8_t) (cb * f), g = (uint8_t) (cg * f), r = (uint8_t) (cr * f);
+            const int som = b + g + r;
             const uint32_t o = (uint32_t) (((int) sy - Y0) * W + ((int) sx - X0)) * 3;
-            #define ZET3(off) do { uint8_t *q = d + (off); if (q[1] < g) { \
-                if (q[1] == 0) vlek[nvlek++] = (off); q[0] = q[1] = q[2] = g; } } while (0)
+            // lichtste wint; een pixel die van zwart naar iets gaat komt in de wislijst
+            #define ZETC(off) do { uint8_t *q = d + (off); int oud = q[0] + q[1] + q[2]; if (oud < som) { \
+                if (oud == 0) vlek[nvlek++] = (off); q[0] = b; q[1] = g; q[2] = r; } } while (0)
             switch (klasse(z2)) {
-              case 0: ZET3(o); break;                                          // achter: 1 pixel
-              case 1: ZET3(o); ZET3(o + 3); ZET3(o + rij); ZET3(o + rij + 3); break;   // midden: 2x2
-              default: ZET3(o); ZET3(o - 3); ZET3(o + 3); ZET3(o - rij); ZET3(o + rij); // voor: plusje
+              case 0: ZETC(o); break;                                                  // achter: 1 pixel
+              case 1: ZETC(o); ZETC(o + 3); ZETC(o + rij); ZETC(o + rij + 3); break;   // midden: 2x2
+              default: ZETC(o); ZETC(o - 3); ZETC(o + 3); ZETC(o - rij); ZETC(o + rij); // voor: plusje
             }
-            #undef ZET3
+            #undef ZETC
           }
           uint32_t t1 = micros();
           if (!id(lvgl_main)->is_paused())
@@ -1438,6 +1887,7 @@ interval:
               char dat[40];
               snprintf(dat, sizeof(dat), "%s %d %s", dagen[t.day_of_week - 1], t.day_of_month, maanden[t.month - 1]);
               lv_label_set_text(id(th_datum), dat);
+              id(afval_render).execute();      // 'morgen' wordt 'vandaag' na middernacht
             }
           }
 
@@ -1445,6 +1895,52 @@ interval:
           if (id(bol_fase) == 2 &&
               lv_display_get_inactive_time(nullptr) > (uint32_t) (id(n_terug).state * 1000.0f))
             id(bol_fase) = 5;
+
+  # ---- thermostaat: bewegende puntjes (rood = stookt, blauw = aan maar stookt niet, grijs = uit)
+  - interval: 50ms
+    then:
+      - lambda: |-
+          if (id(bol_fase) != 2) return;
+          bool thuis = id(page_thuis)->is_showing(), klim = id(page_klimaat)->is_showing();
+          if (!thuis && !klim) return;
+          static int vorige_stand = -1;
+          static bool vorige_thuis = false;
+          const int stand = id(cl_anim);
+          if (stand == 0 && vorige_stand == 0 && vorige_thuis == thuis) return;   // grijs: staat stil
+          vorige_stand = stand; vorige_thuis = thuis;
+          const float t = millis() / 1000.0f;
+          const uint32_t kleur = stand == 2 ? 0xF0503C : (stand == 1 ? 0x4C8DFF : 0x5A5A5E);
+          auto doe = [&](lv_obj_t **p, int n, float w, float h, float sz) {
+            for (int k = 0; k < n; k++) {
+              const float fase_k = (k * 0.6180339f) - floorf(k * 0.6180339f);   // gelijk verspreid
+              const float bx = 4.0f + fase_k * (w - 8.0f - sz);
+              float x = bx, y, opa;
+              if (stand == 2) {               // stijgen als warmte, onderin fel, bovenin weg
+                float u = t * (0.35f + 0.25f * fase_k) + fase_k;
+                u -= floorf(u);
+                y = (h - sz) * (1.0f - u);
+                x = bx + sinf(t * 2.0f + k) * 3.0f;
+                opa = 0.25f + 0.75f * (1.0f - u);
+              } else if (stand == 1) {        // rustig zweven
+                y = (h - sz) * (0.5f + 0.35f * sinf(t * 0.6f + k * 1.7f));
+                x = bx + sinf(t * 0.4f + k) * 4.0f;
+                opa = 0.45f + 0.35f * sinf(t * 0.8f + k);
+              } else {                        // uit: stil, vaag
+                y = (h - sz) * (0.5f + 0.3f * sinf(k * 1.7f));
+                opa = 0.5f;
+              }
+              lv_obj_set_pos(p[k], (int32_t) x, (int32_t) y);
+              lv_obj_set_style_bg_color(p[k], lv_color_hex(kleur), 0);
+              lv_obj_set_style_bg_opa(p[k], (lv_opa_t) (opa * 255.0f), 0);
+            }
+          };
+          if (thuis) {
+            lv_obj_t *p[14] = {id(th_pt0), id(th_pt1), id(th_pt2), id(th_pt3), id(th_pt4), id(th_pt5), id(th_pt6), id(th_pt7), id(th_pt8), id(th_pt9), id(th_pt10), id(th_pt11), id(th_pt12), id(th_pt13)};
+            doe(p, 14, 134.0f, 44.0f, 5.0f);
+          } else {
+            lv_obj_t *p[28] = {id(kl_pt0), id(kl_pt1), id(kl_pt2), id(kl_pt3), id(kl_pt4), id(kl_pt5), id(kl_pt6), id(kl_pt7), id(kl_pt8), id(kl_pt9), id(kl_pt10), id(kl_pt11), id(kl_pt12), id(kl_pt13), id(kl_pt14), id(kl_pt15), id(kl_pt16), id(kl_pt17), id(kl_pt18), id(kl_pt19), id(kl_pt20), id(kl_pt21), id(kl_pt22), id(kl_pt23), id(kl_pt24), id(kl_pt25), id(kl_pt26), id(kl_pt27)};
+            doe(p, 28, 348.0f, 96.0f, 7.0f);
+          }
 
 # ---------------------------------------------------------------- LVGL
 lvgl:
@@ -1488,13 +1984,22 @@ lvgl:
       bg_color: 0x000000
       bg_opa: COVER
       widgets:
+        # stroom nu (boven het vierkant van de bol)
+        - label: {x: 36, y: 22, text: "STROOM NU", text_font: f_s13, text_color: 0x8C8C8C}
+        - label: {id: bol_str_w, x: 36, y: 40, text: "-- W", text_font: f_s30, text_color: 0xEDEDED}
+        - label: {id: bol_str_r, x: 36, y: 80, text: "", text_font: f_s14, text_color: 0x8C8C8C}
         - label:
             id: lbl_tijd
             x: 54
-            y: 610
+            y: 604
             text: "--:--"
             text_font: f_tijd
             text_color: 0x8C8C8C
+        # legenda van de kleuren
+        - obj: {x: 56, y: 672, width: 10, height: 10, radius: 600, bg_color: 0xF08A2E, bg_opa: COVER, clickable: false}
+        - label: {x: 74, y: 668, text: "net", text_font: f_s13, text_color: 0xA8A8A8}
+        - obj: {x: 124, y: 672, width: 10, height: 10, radius: 600, bg_color: 0x3DBE6A, bg_opa: COVER, clickable: false}
+        - label: {x: 142, y: 668, text: "zon / terug", text_font: f_s13, text_color: 0xA8A8A8}
         - label:
             id: bol_tik
             x: -54
@@ -1519,10 +2024,12 @@ lvgl:
               - image: {id: bol_hoes_img, x: 290, y: 12, src: hoes_klein, hidden: true}
         - label:
             id: lbl_meet
-            x: 24
+            x: -24
             y: 20
+            align: TOP_RIGHT
+            text_align: RIGHT
             text: ""
-            text_font: f_klein
+            text_font: f_s13
             text_color: 0x5A8F5A
             hidden: true
         # tik waar dan ook = uiteenspatten vanaf de vinger (op de muziekstrook: naar Muziek)
@@ -1542,7 +2049,7 @@ lvgl:
                   id(bol_doel) = strook ? id(page_muziek)->index : id(page_thuis)->index;
                   id(bol_fase) = 4;
 
-    # ======== 1 · Thuis (opbouw uit de mockup, woonkamer)
+    # ======== 1 · Thuis (woonkamer)
     - id: page_thuis
       bg_color: 0x050506
       bg_opa: COVER
@@ -1552,143 +2059,278 @@ lvgl:
             id: th_hoes
             x: 28
             y: 28
-            width: 396
-            height: 396
+            width: 300
+            height: 300
             clip_corner: true
             on_click:
               - lvgl.page.show: page_muziek
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_muziek");
             widgets:
-              - obj: {x: 150, y: -60, width: 300, height: 300, radius: 600, bg_color: 0xC8321F, bg_opa: COVER, clickable: false}
-              - obj: {x: -120, y: 120, width: 504, height: 504, radius: 600, border_width: 22, border_color: 0x0B0B0C, clickable: false}
-              - obj: {x: -70, y: 170, width: 396, height: 396, radius: 600, border_width: 18, border_color: 0x1E1E21, clickable: false}
-              - obj: {x: -20, y: 220, width: 288, height: 288, radius: 600, border_width: 14, border_color: 0x0B0B0C, clickable: false}
-              - image: {id: th_hoes_img, x: 0, y: 0, src: hoes_groot, hidden: true}
-              - obj: {x: 0, y: 300, width: 396, height: 96, bg_color: 0x000000, bg_opa: 60%, clickable: false}
-              - label: {id: th_status, x: 20, y: 312, width: 356, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
-              - label: {id: th_titel, x: 20, y: 332, width: 356, long_mode: DOT, text: "", text_font: f_s18m, text_color: 0xEDEDED}
-              - label: {id: th_artiest, x: 20, y: 360, width: 356, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - obj: {x: 114, y: -46, width: 228, height: 228, radius: 600, bg_color: 0xC8321F, bg_opa: COVER, clickable: false}
+              - obj: {x: -91, y: 91, width: 383, height: 383, radius: 600, border_width: 17, border_color: 0x0B0B0C, clickable: false}
+              - obj: {x: -53, y: 129, width: 301, height: 301, radius: 600, border_width: 14, border_color: 0x1E1E21, clickable: false}
+              - obj: {x: -15, y: 167, width: 219, height: 219, radius: 600, border_width: 11, border_color: 0x0B0B0C, clickable: false}
+              - image: {id: th_hoes_img, x: 0, y: 0, src: hoes_mid, hidden: true}
+              - obj: {x: 0, y: 212, width: 300, height: 88, bg_color: 0x000000, bg_opa: 60%, clickable: false}
+              - label: {id: th_status, x: 16, y: 220, width: 268, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: th_titel, x: 16, y: 240, width: 268, long_mode: DOT, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_artiest, x: 16, y: 268, width: 268, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
         # volume van de speler die getoond wordt
         - slider:
             id: th_vol
-            x: 450
-            y: 28
+            x: 350
+            y: 34
             width: 4
-            height: 372
+            height: 262
             min_value: 0
             max_value: 100
-            ext_click_area: 24
+            ext_click_area: 20
             on_release:
               - script.execute: {id: mz_volume, v: !lambda 'return x;'}
-        - label: {id: th_vol_lbl, x: 436, y: 406, width: 32, text_align: CENTER, text: "", text_font: f_s13, text_color: 0x8C8C8C}
-        # twee ronde knoppen: lampen aan/uit en tv
+        - label: {id: th_vol_lbl, x: 336, y: 308, width: 32, text_align: CENTER, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+
+        # vier tegels: lampen, tv, thermostaat, weer
         - button:
             id: th_lamp
-            x: 484
+            x: 384
             y: 28
-            width: 96
-            height: 96
-            radius: 600
-            bg_color: 0x1A1A1D
-            on_click:
+            width: 146
+            height: 142
+            on_short_click:
               - script.execute: lampen_alles
+            on_long_press:
+              - lvgl.page.show: page_lampen
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_lampen");
             widgets:
-              - label: {id: th_lamp_ic, align: CENTER, text: "${i_lamp_uit}", text_font: i34, text_color: 0xEDEDED}
-        - label: {id: th_lamp_lbl, x: 484, y: 134, width: 96, text_align: CENTER, text: "lampen", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: th_lamp_ic, x: 16, y: 14, text: "${i_lamp_uit}", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: th_lamp_naam, x: 16, y: 80, text: "lampen", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_lamp_lbl, x: 16, y: 106, width: 120, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
         - button:
             id: th_tv
-            x: 596
+            x: 546
             y: 28
-            width: 96
-            height: 96
-            radius: 600
-            bg_color: 0x1A1A1D
+            width: 146
+            height: 142
             on_click:
               - lvgl.page.show: page_tv
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_tv");
             widgets:
-              - label: {id: th_tv_ic, align: CENTER, text: "${i_tv}", text_font: i34, text_color: 0xEDEDED}
-        - label: {id: th_tv_lbl, x: 596, y: 134, width: 96, text_align: CENTER, text: "tv", text_font: f_s13, text_color: 0xB5B5B5}
-        # thermostaat (tik = klimaat)
+              - label: {id: th_tv_ic, x: 16, y: 14, text: "${i_tv}", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: th_tv_naam, x: 16, y: 80, text: "tv", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_tv_lbl, x: 16, y: 106, width: 120, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
         - button:
             id: th_kl
-            x: 484
-            y: 236
-            width: 208
-            height: 188
+            x: 384
+            y: 186
+            width: 146
+            height: 142
             on_click:
               - lvgl.page.show: page_klimaat
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_klimaat");
             widgets:
-              - label: {id: th_kl_temp, x: 20, y: 16, text: "--°", text_font: f_weer, text_color: 0xEDEDED}
-              - label: {id: th_kl_ic, x: -18, y: 22, align: TOP_RIGHT, text: "${i_vuur}", text_font: i34, text_color: 0x3A3A3E}
-              - label: {id: th_kl_txt, x: 20, y: 132, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              # bewegende puntjes bovenin (rood stookt, blauw stookt niet, grijs uit)
+              - obj:
+                  x: 6
+                  y: 10
+                  width: 134
+                  height: 44
+                  clickable: false
+                  widgets:
+                    - obj: {id: th_pt0, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt1, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt2, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt3, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt4, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt5, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt6, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt7, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt8, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt9, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt10, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt11, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt12, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_pt13, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+              - label: {id: th_kl_temp, x: 14, y: 58, text: "--°", text_font: f_s30, text_color: 0xEDEDED}
+              - label: {id: th_kl_txt, x: 16, y: 98, width: 120, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        - button:
+            id: th_wr
+            x: 546
+            y: 186
+            width: 146
+            height: 142
+            on_click:
+              - lvgl.page.show: page_weer
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_weer");
+            widgets:
+              - label: {id: th_wr_ic, x: 16, y: 14, text: "${w_cloudy}", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: th_wr_temp, x: 14, y: 58, text: "--°", text_font: f_s30, text_color: 0xEDEDED}
+              - label: {id: th_wr_txt, x: 16, y: 98, width: 120, height: 34, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+
+        # afvalrooster (linksonder)
+        - obj:
+            x: 28
+            y: 352
+            width: 300
+            height: 50
+            radius: 14
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - obj:
+                  x: 12
+                  align: LEFT_MID
+                  width: 28
+                  height: 28
+                  radius: 7
+                  bg_color: 0x4C8DFF
+                  bg_opa: COVER
+                  widgets:
+                    - label: {align: CENTER, text: "P", text_font: f_badge, text_color: 0x050506}
+              - label: {x: 52, align: LEFT_MID, text: "papier", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_af0, x: -14, align: RIGHT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        - obj:
+            x: 28
+            y: 410
+            width: 300
+            height: 50
+            radius: 14
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - obj:
+                  x: 12
+                  align: LEFT_MID
+                  width: 28
+                  height: 28
+                  radius: 7
+                  bg_color: 0x3DBE6A
+                  bg_opa: COVER
+                  widgets:
+                    - label: {align: CENTER, text: "G", text_font: f_badge, text_color: 0x050506}
+              - label: {x: 52, align: LEFT_MID, text: "gft", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_af1, x: -14, align: RIGHT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+        - obj:
+            x: 28
+            y: 468
+            width: 300
+            height: 50
+            radius: 14
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - obj:
+                  x: 12
+                  align: LEFT_MID
+                  width: 28
+                  height: 28
+                  radius: 7
+                  bg_color: 0xF08A2E
+                  bg_opa: COVER
+                  widgets:
+                    - label: {id: th_af2_let, align: CENTER, text: "P", text_font: f_badge, text_color: 0x050506}
+              - label: {id: th_af2_naam, x: 52, align: LEFT_MID, text: "pmd + rest", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_af2, x: -14, align: RIGHT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
         # klok (tik = terug naar de bol)
-        - label: {id: th_tijd, x: 28, y: 572, text: "--:--", text_font: f_groot, text_color: 0xEDEDED}
-        - label: {id: th_datum, x: 32, y: 672, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+        - label: {id: th_tijd, x: 26, y: 540, text: "--:--", text_font: f_groot, text_color: 0xEDEDED}
+        - label: {id: th_datum, x: 32, y: 648, text: "", text_font: f_s14, text_color: 0xB5B5B5}
         - button:
             x: 0
-            y: 540
-            width: 380
-            height: 180
+            y: 530
+            width: 336
+            height: 190
             bg_opa: TRANSP
             pressed:
               bg_opa: TRANSP
             on_click:
-              - lambda: 'if (id(bol_fase) == 2) id(bol_fase) = 5;'
-        # rijen rechtsonder: sfeer, lampen, tv (tik = scherm), weer
+              - lambda: |-
+                  if (id(bol_fase) == 2) id(bol_fase) = 5;
+                  ESP_LOGI("nav", "klok: terug naar de bol");
+
+        # grote kaarten rechtsonder: stroom, zonwering, sfeer, lampen
         - button:
-            x: 392
-            y: 549
-            width: 308
-            height: 32
-            radius: 8
-            bg_opa: TRANSP
-            pressed:
-              bg_color: 0x1A1A1D
-              bg_opa: COVER
+            x: 350
+            y: 352
+            width: 342
+            height: 72
+            radius: 18
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_flash}", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: th_rij_str_naam, x: 64, align: LEFT_MID, text: "stroom", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_rij_str, x: -18, align: RIGHT_MID, width: 150, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+        - button:
+            x: 350
+            y: 436
+            width: 342
+            height: 72
+            radius: 18
+            on_click:
+              - lvgl.page.show: page_klimaat
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_klimaat");
+            widgets:
+              - label: {x: 18, align: LEFT_MID, text: "${i_zonwering}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 64, align: LEFT_MID, text: "zonwering", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_rij_zw, x: -46, align: RIGHT_MID, width: 150, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: -12, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
+        - button:
+            x: 350
+            y: 520
+            width: 342
+            height: 72
+            radius: 18
             on_click:
               - lvgl.page.show: page_sfeer
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_sfeer");
             widgets:
-              - label: {x: 8, align: LEFT_MID, text: "${i_palet}", text_font: i24, text_color: 0xEDEDED}
-              - label: {x: 42, align: LEFT_MID, text: "sfeer", text_font: f_s13, text_color: 0xEDEDED}
-              - label: {id: th_rij_sfeer, x: 150, align: LEFT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "kies", text_font: f_s13, text_color: 0xB5B5B5}
-              - label: {x: -6, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
+              - label: {x: 18, align: LEFT_MID, text: "${i_palet}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 64, align: LEFT_MID, text: "sfeer", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_rij_sfeer, x: -46, align: RIGHT_MID, width: 150, text_align: RIGHT, long_mode: DOT, text: "kies", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: -12, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
         - button:
-            x: 392
-            y: 583
-            width: 308
-            height: 32
-            radius: 8
-            bg_opa: TRANSP
-            pressed:
-              bg_color: 0x1A1A1D
-              bg_opa: COVER
+            x: 350
+            y: 604
+            width: 342
+            height: 72
+            radius: 18
             on_click:
               - lvgl.page.show: page_lampen
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_lampen");
             widgets:
-              - label: {x: 8, align: LEFT_MID, text: "${i_lamp}", text_font: i24, text_color: 0xEDEDED}
-              - label: {x: 42, align: LEFT_MID, text: "lampen", text_font: f_s13, text_color: 0xEDEDED}
-              - label: {id: th_rij_lamp, x: 150, align: LEFT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
-              - label: {x: -6, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
-        - button:
-            x: 392
-            y: 617
-            width: 308
-            height: 32
-            radius: 8
-            bg_opa: TRANSP
-            pressed:
-              bg_color: 0x1A1A1D
-              bg_opa: COVER
-            on_click:
-              - lvgl.page.show: page_tv
-            widgets:
-              - label: {x: 8, align: LEFT_MID, text: "${i_tv}", text_font: i24, text_color: 0xEDEDED}
-              - label: {x: 42, align: LEFT_MID, text: "tv", text_font: f_s13, text_color: 0xEDEDED}
-              - label: {id: th_rij_tv, x: 150, align: LEFT_MID, width: 120, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
-              - label: {x: -6, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
-        - obj: {x: 400, y: 655, width: 292, height: 1, bg_color: 0x232326, bg_opa: COVER}
-        - label: {x: 400, y: 664, text: "${i_wolk}", text_font: i24, text_color: 0xEDEDED}
-        - label: {x: 434, y: 669, text: "buiten", text_font: f_s13, text_color: 0xEDEDED}
-        - label: {id: th_rij_weer, x: 512, y: 669, width: 180, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {x: 18, align: LEFT_MID, text: "${i_lamp}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 64, align: LEFT_MID, text: "lampen", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: th_rij_lamp, x: -46, align: RIGHT_MID, width: 150, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {x: -12, align: RIGHT_MID, text: "${i_verder}", text_font: i24, text_color: 0x5A5A5E}
 
     # ======== 2 · Muziek (woonkamer)
     - id: page_muziek
@@ -1697,13 +2339,18 @@ lvgl:
       widgets:
         # kopregel
         - button:
-            x: 24
-            y: 20
-            width: 140
-            height: 52
-            radius: 26
+            x: 20
+            y: 16
+            width: 152
+            height: 60
+            radius: 30
             on_click:
               - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
             widgets:
               - label: {x: 14, align: LEFT_MID, text: "${i_terug}", text_font: i24, text_color: 0xEDEDED}
               - label: {x: 44, align: LEFT_MID, text: "thuis", text_font: f_s14, text_color: 0xEDEDED}
@@ -1822,13 +2469,18 @@ lvgl:
       widgets:
         # kopregel
         - button:
-            x: 24
-            y: 20
-            width: 140
-            height: 52
-            radius: 26
+            x: 20
+            y: 16
+            width: 152
+            height: 60
+            radius: 30
             on_click:
               - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
             widgets:
               - label: {x: 14, align: LEFT_MID, text: "${i_terug}", text_font: i24, text_color: 0xEDEDED}
               - label: {x: 44, align: LEFT_MID, text: "thuis", text_font: f_s14, text_color: 0xEDEDED}
@@ -1970,13 +2622,18 @@ lvgl:
       widgets:
         # kopregel
         - button:
-            x: 24
-            y: 20
-            width: 140
-            height: 52
-            radius: 26
+            x: 20
+            y: 16
+            width: 152
+            height: 60
+            radius: 30
             on_click:
               - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
             widgets:
               - label: {x: 14, align: LEFT_MID, text: "${i_terug}", text_font: i24, text_color: 0xEDEDED}
               - label: {x: 44, align: LEFT_MID, text: "thuis", text_font: f_s14, text_color: 0xEDEDED}
@@ -2156,20 +2813,25 @@ lvgl:
               - label: {x: 20, y: 18, text: "${i_lamp_uit}", text_font: i24, text_color: 0xB5B5B5}
               - label: {x: 20, y: 86, text: "alles uit", text_font: f_s14, text_color: 0xEDEDED}
 
-    # ======== 5 · Klimaat (thermostaat woonkamer)
+    # ======== 5 · Klimaat (thermostaat + zonwering)
     - id: page_klimaat
       bg_color: 0x050506
       bg_opa: COVER
       widgets:
         # kopregel
         - button:
-            x: 24
-            y: 20
-            width: 140
-            height: 52
-            radius: 26
+            x: 20
+            y: 16
+            width: 152
+            height: 60
+            radius: 30
             on_click:
               - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
             widgets:
               - label: {x: 14, align: LEFT_MID, text: "${i_terug}", text_font: i24, text_color: 0xEDEDED}
               - label: {x: 44, align: LEFT_MID, text: "thuis", text_font: f_s14, text_color: 0xEDEDED}
@@ -2183,9 +2845,43 @@ lvgl:
             bg_color: 0x141416
             bg_opa: COVER
             widgets:
-              - label: {x: 28, y: 28, text: "binnen", text_font: f_s14, text_color: 0xB5B5B5}
-              - label: {id: kl_ic, x: -24, y: 24, align: TOP_RIGHT, text: "${i_vuur}", text_font: i48, text_color: 0x3A3A3E}
-              - label: {id: kl_temp, x: 24, y: 150, text: "--°", text_font: f_groot, text_color: 0xEDEDED}
+              - label: {x: 28, y: 24, text: "binnen", text_font: f_s14, text_color: 0xB5B5B5}
+              - obj:
+                  x: 24
+                  y: 56
+                  width: 348
+                  height: 96
+                  clickable: false
+                  widgets:
+                    - obj: {id: kl_pt0, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt1, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt2, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt3, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt4, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt5, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt6, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt7, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt8, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt9, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt10, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt11, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt12, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt13, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt14, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt15, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt16, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt17, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt18, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt19, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt20, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt21, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt22, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt23, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt24, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt25, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt26, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+                    - obj: {id: kl_pt27, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0x5A5A5E, bg_opa: COVER, clickable: false}
+              - label: {id: kl_temp, x: 24, y: 170, text: "--°", text_font: f_groot, text_color: 0xEDEDED}
               - label: {id: kl_status, x: 28, y: 340, text: "", text_font: f_s18m, text_color: 0xB5B5B5}
         - label: {x: 444, y: 100, text: "doel", text_font: f_s14, text_color: 0xB5B5B5}
         - label: {id: kl_doel, x: 444, y: 124, text: "--°", text_font: f_weer, text_color: 0xEDEDED}
@@ -2208,9 +2904,9 @@ lvgl:
         - button:
             id: kl_mode
             x: 444
-            y: 316
+            y: 300
             width: 248
-            height: 80
+            height: 88
             on_click:
               - homeassistant.action:
                   action: climate.set_hvac_mode
@@ -2223,9 +2919,9 @@ lvgl:
         - button:
             id: kl_eco
             x: 444
-            y: 412
+            y: 404
             width: 248
-            height: 80
+            height: 88
             on_click:
               - homeassistant.action:
                   action: climate.set_preset_mode
@@ -2235,7 +2931,67 @@ lvgl:
             widgets:
               - label: {id: kl_eco_ic, x: 20, align: LEFT_MID, text: "${i_blad}", text_font: i24, text_color: 0xEDEDED}
               - label: {id: kl_eco_lbl, x: 56, align: LEFT_MID, text: "eco", text_font: f_s14, text_color: 0xEDEDED}
-        - label: {x: 28, y: 520, width: 664, long_mode: WRAP, text: "Tik op - of + om de doeltemperatuur te veranderen (stappen van 0,5°); na 1 seconde gaat hij naar de thermostaat.", text_font: f_s13, text_color: 0x5A5A5E}
+        # zonwering eettafel
+        - obj:
+            x: 28
+            y: 512
+            width: 664
+            height: 180
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 24, y: 22, text: "${i_zonwering}", text_font: i34, text_color: 0xEDEDED}
+              - label: {x: 72, y: 28, text: "zonwering eettafel", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: zw_stand, x: 24, y: 76, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - obj: {x: 24, y: 122, width: 300, height: 8, radius: 4, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: zw_vul, x: 24, y: 122, width: 0, height: 8, radius: 4, bg_color: 0xEDEDED, bg_opa: COVER}
+              - label: {id: zw_bat_lbl, x: 24, y: 142, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - button:
+                  x: 352
+                  y: 24
+                  width: 92
+                  height: 132
+                  radius: 18
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: cover.open_cover
+                        data:
+                          entity_id: cover.eettafel_zonwering_eettafel
+                  widgets:
+                    - label: {align: CENTER, y: -14, text: "${i_omhoog}", text_font: i48, text_color: 0xEDEDED}
+                    - label: {align: BOTTOM_MID, y: -14, text: "omhoog", text_font: f_s13, text_color: 0xB5B5B5}
+              - button:
+                  x: 456
+                  y: 24
+                  width: 92
+                  height: 132
+                  radius: 18
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: cover.stop_cover
+                        data:
+                          entity_id: cover.eettafel_zonwering_eettafel
+                  widgets:
+                    - label: {align: CENTER, y: -14, text: "${i_stop}", text_font: i48, text_color: 0xEDEDED}
+                    - label: {align: BOTTOM_MID, y: -14, text: "stop", text_font: f_s13, text_color: 0xB5B5B5}
+              - button:
+                  x: 560
+                  y: 24
+                  width: 92
+                  height: 132
+                  radius: 18
+                  bg_color: 0x1A1A1D
+                  on_click:
+                    - homeassistant.action:
+                        action: cover.close_cover
+                        data:
+                          entity_id: cover.eettafel_zonwering_eettafel
+                  widgets:
+                    - label: {align: CENTER, y: -14, text: "${i_omlaag}", text_font: i48, text_color: 0xEDEDED}
+                    - label: {align: BOTTOM_MID, y: -14, text: "omlaag", text_font: f_s13, text_color: 0xB5B5B5}
 
     # ======== 6 · TV
     - id: page_tv
@@ -2244,13 +3000,18 @@ lvgl:
       widgets:
         # kopregel
         - button:
-            x: 24
-            y: 20
-            width: 140
-            height: 52
-            radius: 26
+            x: 20
+            y: 16
+            width: 152
+            height: 60
+            radius: 30
             on_click:
               - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
             widgets:
               - label: {x: 14, align: LEFT_MID, text: "${i_terug}", text_font: i24, text_color: 0xEDEDED}
               - label: {x: 44, align: LEFT_MID, text: "thuis", text_font: f_s14, text_color: 0xEDEDED}
@@ -2327,3 +3088,130 @@ lvgl:
             widgets:
               - label: {x: 20, align: LEFT_MID, text: "${i_home}", text_font: i24, text_color: 0xEDEDED}
               - label: {x: 56, align: LEFT_MID, text: "HOME", text_font: f_s18m, text_color: 0xEDEDED}
+
+    # ======== 7 · Weer: nu, regen komende 2 uur, per uur, 5 dagen
+    - id: page_weer
+      bg_color: 0x050506
+      bg_opa: COVER
+      widgets:
+        # kopregel
+        - button:
+            x: 20
+            y: 16
+            width: 152
+            height: 60
+            radius: 30
+            on_click:
+              - lvgl.page.show: page_thuis
+              - lambda: |-
+                  // zelfde aanraking niet ook op de nieuwe pagina laten tellen
+                  lv_indev_t *in = lv_indev_active();
+                  if (in) lv_indev_wait_release(in);
+                  ESP_LOGI("nav", "naar page_thuis");
+            widgets:
+              - label: {x: 14, align: LEFT_MID, text: "${i_terug}", text_font: i24, text_color: 0xEDEDED}
+              - label: {x: 44, align: LEFT_MID, text: "thuis", text_font: f_s14, text_color: 0xEDEDED}
+        - label: {x: 188, y: 34, text: "weer", text_font: f_s24m, text_color: 0xEDEDED}
+        - obj:
+            x: 28
+            y: 96
+            width: 396
+            height: 200
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 24, y: 18, text: "buiten", text_font: f_s14, text_color: 0xB5B5B5}
+              - label: {id: wr_ic, x: -24, y: 18, align: TOP_RIGHT, text: "${w_cloudy}", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wr_temp, x: 20, y: 52, text: "--°", text_font: f_groot, text_color: 0xEDEDED}
+              - label: {id: wr_toestand, x: 24, y: 160, text: "", text_font: f_s18m, text_color: 0xB5B5B5}
+        - obj:
+            x: 444
+            y: 96
+            width: 248
+            height: 200
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {x: 16, y: 14, text: "regen · 2 uur", text_font: f_s13, text_color: 0xB5B5B5}
+              - obj: {id: wr_b0, x: 16, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b1, x: 35, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b2, x: 54, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b3, x: 73, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b4, x: 92, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b5, x: 111, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b6, x: 130, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b7, x: 149, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b8, x: 168, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b9, x: 187, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b10, x: 206, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - obj: {id: wr_b11, x: 225, y: 148, width: 13, height: 2, radius: 3, bg_color: 0x2A2A2E, bg_opa: COVER}
+              - label: {id: wr_t0, x: 60, y: 154, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - label: {id: wr_t1, x: 117, y: 154, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - label: {id: wr_t2, x: 174, y: 154, text: "", text_font: f_s13, text_color: 0x8C8C8C}
+              - label: {id: wr_tip, x: 16, y: 176, width: 216, long_mode: DOT, text: "", text_font: f_s13, text_color: 0xEDEDED}
+        # per uur
+        - obj:
+            x: 28
+            y: 312
+            width: 664
+            height: 124
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {id: wu_u0, x: 8, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i0, x: 8, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t0, x: 8, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u1, x: 89, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i1, x: 89, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t1, x: 89, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u2, x: 170, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i2, x: 170, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t2, x: 170, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u3, x: 251, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i3, x: 251, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t3, x: 251, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u4, x: 332, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i4, x: 332, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t4, x: 332, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u5, x: 413, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i5, x: 413, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t5, x: 413, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u6, x: 494, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i6, x: 494, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t6, x: 494, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wu_u7, x: 575, y: 14, width: 81, text_align: CENTER, text: "", text_font: f_s13, text_color: 0xB5B5B5}
+              - label: {id: wu_i7, x: 575, y: 40, width: 81, text_align: CENTER, text: "", text_font: i34, text_color: 0xEDEDED}
+              - label: {id: wu_t7, x: 575, y: 86, width: 81, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+        # 5 dagen
+        - obj:
+            x: 28
+            y: 452
+            width: 664
+            height: 240
+            radius: 22
+            bg_color: 0x141416
+            bg_opa: COVER
+            widgets:
+              - label: {id: wd_n0, x: 12, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i0, x: 12, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x0, x: 12, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m0, x: 12, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - label: {id: wd_n1, x: 140, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i1, x: 140, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x1, x: 140, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m1, x: 140, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - label: {id: wd_n2, x: 268, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i2, x: 268, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x2, x: 268, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m2, x: 268, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - label: {id: wd_n3, x: 396, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i3, x: 396, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x3, x: 396, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m3, x: 396, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
+              - label: {id: wd_n4, x: 524, y: 20, width: 128, text_align: CENTER, text: "", text_font: f_s18m, text_color: 0xEDEDED}
+              - label: {id: wd_i4, x: 524, y: 60, width: 128, text_align: CENTER, text: "", text_font: i48, text_color: 0xEDEDED}
+              - label: {id: wd_x4, x: 524, y: 134, width: 128, text_align: CENTER, text: "", text_font: f_s24m, text_color: 0xEDEDED}
+              - label: {id: wd_m4, x: 524, y: 176, width: 128, text_align: CENTER, text: "", text_font: f_s14, text_color: 0x8C8C8C}
