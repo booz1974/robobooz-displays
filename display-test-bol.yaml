@@ -3,6 +3,12 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test-bol - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.6.3 — 2026-12-03 — Sfeer: dezelfde 8 tegels met foto's als het oude
+#   woonkamer-display (woonkamer = Hue-scène dynamisch + keuken totaal,
+#   wk + eettafel, oranje = alle lampen oranje, tafel, concentreren, keuken
+#   ontspannen, random kleuren, alles uit). Foto's 324x123 (display/oranje.jpg
+#   uit /config/esphome/display/, de rest van Unsplash bij het bouwen).
+#   De zes extra scènes zonder foto zijn weg.
 # v0.6.2 — 2026-12-03 — terugknop en navigatie betrouwbaarder: schermen openen
 #   bij aanraken (on_press) in plaats van bij loslaten (een kleine beweging
 #   maakte van een tik een veeg en dan gebeurde er niets); terugknop groter
@@ -49,9 +55,7 @@
 #     speelt), titel en artiest.
 #   Lampen: woonkamer, keuken, eettafel: tik = aan/uit, schuif = helderheid,
 #     knop 'alles aan/uit'.
-#   Sfeer: 12 tegels (woonkamer = Hue-scène dynamisch + keuken totaal,
-#     ontspannen, helder, gedimd, lezen, concentreren, tafel, nachtlampje,
-#     herfst goud, keuken, random kleuren, alles uit).
+#   Sfeer: tegels (zie v0.6.3).
 #   Klimaat: binnentemperatuur, doel - / + (0,5°, na 1 s verstuurd),
 #     verwarming aan/uit, eco aan/uit.
 #   TV: tik op het scherm = aan/uit, apps NLZIET / NETFLIX / PRIME /
@@ -740,6 +744,48 @@ image:
       - lvgl.widget.show: bol_hoes_img
     on_error:
       - lvgl.widget.hide: bol_hoes_img
+
+  # sfeerfoto's: dezelfde als op het oude woonkamer-display (oranje.jpg staat in /config/esphome/display/)
+  - platform: file
+    file: "https://images.unsplash.com/photo-1741558299985-df710511e692?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_woonkamer
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1761229588153-13bf88d89983?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_wk_eettafel
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: display/oranje.jpg
+    id: scimg_oranje
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1496077829026-34381c736acb?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_tafel
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1769626124735-80cb3bb31ecb?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_concentreren
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1761662826410-3218852da3bf?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_keuken
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1499345755363-863f7fa0f5d9?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_random
+    type: RGB565
+    resize: 324x123
+  - platform: file
+    file: "https://images.unsplash.com/photo-1590005510163-dec35d52ddcd?fm=jpg&q=85&w=333&h=126&fit=crop&crop=entropy&bri=-8"
+    id: scimg_uit
+    type: RGB565
+    resize: 324x123
 
 # ---------------------------------------------------------------- letters
 font:
@@ -2700,8 +2746,11 @@ lvgl:
         - button:
             x: 28
             y: 96
-            width: 208
+            width: 324
             height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
             on_click:
               - homeassistant.action:
                   action: hue.activate_scene
@@ -2714,83 +2763,76 @@ lvgl:
                     entity_id: scene.keuken_keuken_totaal
               - script.execute: {id: sf_gekozen, naam: "woonkamer"}
             widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "woonkamer", text_font: f_s14, text_color: 0xEDEDED}
+              - image:
+                  src: scimg_woonkamer
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "woonkamer", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "Hue-scène + keuken", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
-            x: 256
+            x: 368
             y: 96
-            width: 208
+            width: 324
             height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
             on_click:
               - homeassistant.action:
                   action: scene.turn_on
                   data:
-                    entity_id: scene.woonkamer_ontspannen
-              - script.execute: {id: sf_gekozen, naam: "ontspannen"}
+                    entity_id: scene.woonkamer_woonkamer_eettafel
+              - script.execute: {id: sf_gekozen, naam: "wk + eettafel"}
             widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "ontspannen", text_font: f_s14, text_color: 0xEDEDED}
-        - button:
-            x: 484
-            y: 96
-            width: 208
-            height: 124
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.woonkamer_helder
-              - script.execute: {id: sf_gekozen, naam: "helder"}
-            widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "helder", text_font: f_s14, text_color: 0xEDEDED}
+              - image:
+                  src: scimg_wk_eettafel
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "wk + eettafel", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
             x: 28
             y: 236
-            width: 208
+            width: 324
             height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
             on_click:
               - homeassistant.action:
-                  action: scene.turn_on
+                  action: light.turn_on
                   data:
-                    entity_id: scene.woonkamer_gedimd
-              - script.execute: {id: sf_gekozen, naam: "gedimd"}
+                    entity_id: "light.woonkamer, light.keuken, light.eettafel"
+                  data_template:
+                    rgb_color: "{{ [255, 100, 0] }}"
+              - script.execute: {id: sf_gekozen, naam: "oranje"}
             widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "gedimd", text_font: f_s14, text_color: 0xEDEDED}
+              - image:
+                  src: scimg_oranje
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "oranje", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "alle lampen", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
-            x: 256
+            x: 368
             y: 236
-            width: 208
+            width: 324
             height: 124
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.woonkamer_lezen
-              - script.execute: {id: sf_gekozen, naam: "lezen"}
-            widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "lezen", text_font: f_s14, text_color: 0xEDEDED}
-        - button:
-            x: 484
-            y: 236
-            width: 208
-            height: 124
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.woonkamer_concentreren
-              - script.execute: {id: sf_gekozen, naam: "concentreren"}
-            widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "concentreren", text_font: f_s14, text_color: 0xEDEDED}
-        - button:
-            x: 28
-            y: 376
-            width: 208
-            height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
             on_click:
               - homeassistant.action:
                   action: scene.turn_on
@@ -2798,41 +2840,49 @@ lvgl:
                     entity_id: scene.woonkamer_tafel
               - script.execute: {id: sf_gekozen, naam: "tafel"}
             widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "tafel", text_font: f_s14, text_color: 0xEDEDED}
-        - button:
-            x: 256
-            y: 376
-            width: 208
-            height: 124
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.woonkamer_nachtlampje
-              - script.execute: {id: sf_gekozen, naam: "nachtlampje"}
-            widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "nachtlampje", text_font: f_s14, text_color: 0xEDEDED}
-        - button:
-            x: 484
-            y: 376
-            width: 208
-            height: 124
-            on_click:
-              - homeassistant.action:
-                  action: scene.turn_on
-                  data:
-                    entity_id: scene.woonkamer_herfst_goud
-              - script.execute: {id: sf_gekozen, naam: "herfst goud"}
-            widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "herfst goud", text_font: f_s14, text_color: 0xEDEDED}
+              - image:
+                  src: scimg_tafel
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "tafel", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
             x: 28
-            y: 516
-            width: 208
+            y: 376
+            width: 324
             height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
+            on_click:
+              - homeassistant.action:
+                  action: scene.turn_on
+                  data:
+                    entity_id: scene.woonkamer_concentreren
+              - script.execute: {id: sf_gekozen, naam: "concentreren"}
+            widgets:
+              - image:
+                  src: scimg_concentreren
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "concentreren", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "scène", text_font: f_s13, text_color: 0xD0D0D0}
+        - button:
+            x: 368
+            y: 376
+            width: 324
+            height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
             on_click:
               - homeassistant.action:
                   action: scene.turn_on
@@ -2840,13 +2890,24 @@ lvgl:
                     entity_id: scene.keuken_ontspannen
               - script.execute: {id: sf_gekozen, naam: "keuken"}
             widgets:
-              - label: {x: 20, y: 18, text: "${i_palet}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "keuken", text_font: f_s14, text_color: 0xEDEDED}
+              - image:
+                  src: scimg_keuken
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "keuken", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "ontspannen", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
-            x: 256
+            x: 28
             y: 516
-            width: 208
+            width: 324
             height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
             on_click:
               - homeassistant.action:
                   action: script.lampen_random_kleuren
@@ -2854,13 +2915,24 @@ lvgl:
                     lampen: "{{ ['light.woonkamer', 'light.keuken'] }}"
               - script.execute: {id: sf_gekozen, naam: "random kleuren"}
             widgets:
-              - label: {x: 20, y: 18, text: "${i_dobbel}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "random kleuren", text_font: f_s14, text_color: 0xEDEDED}
+              - image:
+                  src: scimg_random
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "random kleuren", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "verras me", text_font: f_s13, text_color: 0xD0D0D0}
         - button:
-            x: 484
+            x: 368
             y: 516
-            width: 208
+            width: 324
             height: 124
+            clip_corner: true
+            pressed:
+              bg_opa: 60%
             on_click:
               - homeassistant.action:
                   action: light.turn_off
@@ -2868,8 +2940,16 @@ lvgl:
                     entity_id: light.woonkamer, light.keuken, light.eettafel
               - script.execute: {id: sf_gekozen, naam: "alles uit"}
             widgets:
-              - label: {x: 20, y: 18, text: "${i_lamp_uit}", text_font: i24, text_color: 0xB5B5B5}
-              - label: {x: 20, y: 86, text: "alles uit", text_font: f_s14, text_color: 0xEDEDED}
+              - image:
+                  src: scimg_uit
+                  align: CENTER
+                  clickable: false
+                  pressed:
+                    image_recolor: 0x000000
+                    image_recolor_opa: 35%
+              - obj: {align: BOTTOM_MID, width: 324, height: 46, bg_color: 0x000000, bg_opa: 55%, clickable: false}
+              - label: {x: 16, y: -12, align: BOTTOM_LEFT, text: "alles uit", text_font: f_s18m, text_color: 0xFFFFFE}
+              - label: {x: -16, y: -14, align: BOTTOM_RIGHT, text: "uit", text_font: f_s13, text_color: 0xD0D0D0}
 
     # ======== 5 · Klimaat (thermostaat + zonwering)
     - id: page_klimaat
