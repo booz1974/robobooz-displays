@@ -103,6 +103,7 @@ lvgl:
   pages:
     # ======== 8 · Energie: nu (zon -> huis <- net), vandaag, deze maand
     - id: page_energie
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: 0x050506
       bg_opa: COVER
       widgets:

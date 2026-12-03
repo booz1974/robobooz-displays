@@ -127,6 +127,7 @@ lvgl:
   pages:
     # ======== 5 · Klimaat (thermostaat + zonwering)
     - id: page_klimaat
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: 0x050506
       bg_opa: COVER
       widgets:

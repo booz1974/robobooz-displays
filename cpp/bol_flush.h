@@ -15,13 +15,6 @@ inline void rb_bol_buffers_en_flush() {
     ESP_LOGE("bol", "beeldbuffers MISLUKT");
   } else {
     memset(bol_opvang->value(), 0, 720 * 720 * 3);
-    // pagina's niet laten scrollen: een kleine beweging van de vinger mag geen veeg worden
-    for (lv_obj_t *pg : {page_bol->obj, page_thuis->obj, page_muziek->obj, page_lampen->obj,
-                         page_sfeer->obj, page_klimaat->obj, page_tv->obj, page_weer->obj, page_energie->obj, page_fav->obj}) {
-      lv_obj_remove_flag(pg, LV_OBJ_FLAG_SCROLLABLE);
-      lv_obj_remove_flag(pg, LV_OBJ_FLAG_SCROLL_ELASTIC);
-      lv_obj_remove_flag(pg, LV_OBJ_FLAG_SCROLL_MOMENTUM);
-    }
     // LVGL (16-bit) -> paneel (24-bit, b,g,r); bij 'opvangen' naar de opvangbuffer
     lv_display_set_flush_cb(lv_display_get_default(), [](lv_display_t *disp, const lv_area_t *a, uint8_t *px) {
       static uint8_t r5[32], g6[64];

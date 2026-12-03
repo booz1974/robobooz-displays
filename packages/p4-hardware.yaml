@@ -4,7 +4,8 @@
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
 
-# Verwacht in het hoofdbestand: lvgl met id lvgl_main (touch en OTA pauzeren LVGL).
+# Verwacht in het hoofdbestand: lvgl met id lvgl_main (touch en OTA pauzeren LVGL)
+# en de substitutions api_key en ota_wachtwoord (elk apparaat zijn eigen secrets).
 
 # Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (overgenomen uit display-test v0.2.0)
 # Geen components/robobooz_build: die compileroptie (-mauto-litpools) is alleen
@@ -45,11 +46,11 @@ logger:
 
 api:
   encryption:
-    key: !secret api_key_display_test
+    key: ${api_key}
 
 ota:
   - platform: esphome
-    password: !secret ota_password_display_test
+    password: ${ota_wachtwoord}
     on_begin:
       then:
         - light.turn_off: display_backlight

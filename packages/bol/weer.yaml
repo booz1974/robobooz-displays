@@ -144,6 +144,7 @@ lvgl:
   pages:
     # ======== 7 · Weer: nu, regen komende 2 uur, per uur, 5 dagen
     - id: page_weer
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: 0x050506
       bg_opa: COVER
       widgets:

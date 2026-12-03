@@ -147,6 +147,7 @@ lvgl:
   pages:
     # ======== 3 · Lampen
     - id: page_lampen
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: 0x050506
       bg_opa: COVER
       widgets:

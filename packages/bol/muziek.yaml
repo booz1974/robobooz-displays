@@ -4,12 +4,6 @@
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
 
-http_request:
-  verify_ssl: false
-  timeout: 6s
-  buffer_size_rx: 2048
-  buffer_size_tx: 2048
-
 # hoes van wat er in de woonkamer speelt: groot (Thuis, Muziek) en klein (bol)
 image:
   - platform: online_image
@@ -39,6 +33,9 @@ globals:
   - id: mz_speelt          # speelt er ergens in de woonkamer muziek
     type: bool
     initial_value: "false"
+  - id: mz_bron            # spelertegel: speler waar de muziek vandaan komt (-1 = op deze speler spelen/pauzeren)
+    type: int
+    initial_value: "-1"
   - id: mz_url             # hoes die nu geladen is
     type: std::string
     initial_value: '""'
@@ -129,7 +126,7 @@ script:
             const char *t = st[k] == "playing" ? "speelt" : (st[k] == "paused" ? "pauze" : (st[k] == "off" || st[k].empty() ? "uit" : "stil"));
             lv_label_set_text(rst[k], t);
           }
-          lv_label_set_text(id(mz_kies_lbl), "tik op een speler = spelen / pauze");
+          lv_label_set_text(id(mz_kies_lbl), "tik = muziek naar die speler\nnog eens = pauze");
 
           // volume (niet terugzetten terwijl iemand schuift)
           float v = vol_s[pick]->state;
@@ -251,6 +248,48 @@ script:
           else:
             - lvgl.widget.hide: [mz_hoes_img, th_hoes_img, bol_hoes_img]
 
+  # ---- spelertegel: de muziek naar speler k (0 = woonkamer totaal, 1 = eettafel, 2 = woonkamer)
+  #      speelt er iets op een andere speler, dan gaat die wachtrij hierheen (Music Assistant
+  #      transfer_queue) en stopt hij daar; speelt hij hier al, dan pauze
+  - id: mz_speler
+    parameters:
+      k: int
+    then:
+      - lambda: |-
+          text_sensor::TextSensor *st_s[3] = {id(mz_st0), id(mz_st1), id(mz_st2)};
+          // de eerste speler die speelt (groepen eerst: de Yamaha speelt als lid van woonkamer totaal mee)
+          int speelt = -1, pauze = -1;
+          for (int j = 0; j < 3; j++) {
+            if (speelt < 0 && st_s[j]->state == "playing") speelt = j;
+            if (pauze < 0 && j != k && st_s[j]->state == "paused") pauze = j;
+          }
+          int bron = -1;                                   // -1 = hier spelen / pauzeren
+          if (speelt >= 0 && speelt != k) bron = speelt;   // speelt ergens anders: hierheen halen
+          else if (speelt < 0 && st_s[k]->state != "paused" && pauze >= 0) bron = pauze;   // gepauzeerd ergens anders
+          id(mz_bron) = bron;
+          ESP_LOGI("muziek", "speler %d: %s", k, bron >= 0 ? "wachtrij overzetten" : "spelen/pauze");
+      - if:
+          condition:
+            lambda: 'return id(mz_bron) >= 0;'
+          then:
+            - homeassistant.action:
+                action: music_assistant.transfer_queue
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+                    return std::string(e[k < 0 || k > 2 ? 2 : k]);
+                  source_player: !lambda |-
+                    static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+                    return std::string(e[id(mz_bron)]);
+                  auto_play: "true"
+          else:
+            - homeassistant.action:
+                action: media_player.media_play_pause
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+                    return std::string(e[k < 0 || k > 2 ? 2 : k]);
+
   - id: mz_volume
     parameters:
       v: float
@@ -294,6 +333,7 @@ lvgl:
   pages:
     # ======== 2 · Muziek (woonkamer)
     - id: page_muziek
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: 0x050506
       bg_opa: COVER
       widgets:
@@ -377,7 +417,7 @@ lvgl:
             on_release:
               - script.execute: {id: mz_volume, v: !lambda 'return x;'}
         - label: {id: mz_vol_lbl, x: 656, y: 251, width: 36, text_align: RIGHT, text: "", text_font: f_s13, text_color: 0x8C8C8C}
-        # spelers (tik = deze bedienen; nog eens = automatisch)
+        # spelers: tik = de muziek naar deze speler; speelt hij hier al = pauze
         - label: {x: 444, y: 300, text: "speler", text_font: f_s13, text_color: 0x8C8C8C}
         - button:
             id: mz_sp0
@@ -387,11 +427,8 @@ lvgl:
             height: 48
             radius: 14
             on_click:
-              # tik = deze speler spelen / pauzeren
-              - homeassistant.action:
-                  action: media_player.media_play_pause
-                  data:
-                    entity_id: media_player.woonkamer_totaal
+              # tik = de muziek speelt hier (en niet meer op de andere); speelt hij hier al = pauze
+              - script.execute: {id: mz_speler, k: 0}
             widgets:
               - label: {x: 16, align: LEFT_MID, text: "woonkamer totaal", text_font: f_s14, text_color: 0xEDEDED}
               - label: {id: mz_sp0_st, x: -16, align: RIGHT_MID, text: "", text_font: f_s13, text_color: 0x8C8C8C}
@@ -403,11 +440,8 @@ lvgl:
             height: 48
             radius: 14
             on_click:
-              # tik = deze speler spelen / pauzeren
-              - homeassistant.action:
-                  action: media_player.media_play_pause
-                  data:
-                    entity_id: media_player.eettafel
+              # tik = de muziek speelt hier (en niet meer op de andere); speelt hij hier al = pauze
+              - script.execute: {id: mz_speler, k: 1}
             widgets:
               - label: {x: 16, align: LEFT_MID, text: "eettafel", text_font: f_s14, text_color: 0xEDEDED}
               - label: {id: mz_sp1_st, x: -16, align: RIGHT_MID, text: "", text_font: f_s13, text_color: 0x8C8C8C}
@@ -419,11 +453,8 @@ lvgl:
             height: 48
             radius: 14
             on_click:
-              # tik = deze speler spelen / pauzeren
-              - homeassistant.action:
-                  action: media_player.media_play_pause
-                  data:
-                    entity_id: media_player.yamaha_living_2
+              # tik = de muziek speelt hier (en niet meer op de andere); speelt hij hier al = pauze
+              - script.execute: {id: mz_speler, k: 2}
             widgets:
               - label: {x: 16, align: LEFT_MID, text: "woonkamer", text_font: f_s14, text_color: 0xEDEDED}
               - label: {id: mz_sp2_st, x: -16, align: RIGHT_MID, text: "", text_font: f_s13, text_color: 0x8C8C8C}

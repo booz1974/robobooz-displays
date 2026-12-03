@@ -3,6 +3,10 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v0.8.1 — 2026-12-03 — Muziek: tik op een spelertegel = de muziek speelt op
+#   díe speler en stopt op de andere (Music Assistant transfer_queue: de
+#   wachtrij gaat mee). Woonkamer totaal = woonkamer + eettafel, woonkamer =
+#   alleen de Yamaha. Speelt hij daar al, dan pauze / verder.
 # v0.8.0 — 2026-12-03 — de deeltjesbol is nu het echte display-test (was
 #   display-test-bol.yaml; het oude dashboard staat in display-test-oud.yaml).
 #   Opgesplitst, verder niets anders gaan doen:
@@ -14,7 +18,13 @@
 #     flush), hoes.h (hoes verkleinen), parsers.h (HA, Buienradar, iTunes,
 #     Music Assistant). Alleen .h: zo kan de code id(...) gebruiken.
 #   Kleine verandering: lukt een iTunes-zoekvraag niet, dan staat dat ook in
-#   het log ('geen hoes voor ...').# v0.7.4 — 2026-12-03 — tv-tegel op Thuis: staat de tv aan, dan het icoon van de
+#   het log ('geen hoes voor ...').
+#   Uit de review: http_request staat in dit bestand (muziek en favorieten
+#   hebben hem allebei nodig); 'niet scrollen' staat nu bij elke pagina zelf
+#   (scrollable: false) in plaats van in een lijst in de C++; de api-sleutel en
+#   het OTA-wachtwoord komen via substitutions (api_key, ota_wachtwoord), zodat
+#   packages/p4-hardware.yaml ook voor een tweede P4-display kan dienen.
+# v0.7.4 — 2026-12-03 — tv-tegel op Thuis: staat de tv aan, dan het icoon van de
 #   app die speelt (Netflix, YouTube, Spotify) of het woordmerk in de kleur van
 #   de app (NLZIET, PRIME, DISNEY+, KPN, HBO MAX, VIDEOLAND), tegel in de
 #   achtergrondkleur van de app; onbekende app = tv-met-play-icoon.
@@ -236,6 +246,9 @@ substitutions:
   ha_url: !secret ha_url   # bv. "http://192.168.1.100:8123" (voor hoesjes via de HA-proxy)
   ma_url: !secret ma_url   # bv. "http://192.168.1.100:8095"
   ma_token: !secret ma_api_token   # Music Assistant: favorieten ophalen
+  # sleutels van dit apparaat (gebruikt in packages/p4-hardware.yaml)
+  api_key: !secret api_key_display_test
+  ota_wachtwoord: !secret ota_password_display_test
   # Material Design Icons v7.4.47 (codes gecontroleerd in de css van die versie)
   i_lamp: "\U000F1253"       # lightbulb-group
   i_lamp_uit: "\U000F12CD"   # lightbulb-group-off
@@ -284,6 +297,13 @@ substitutions:
   w_windy: "\U000F059D"
   w_hail: "\U000F0592"
   mdi_font: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+
+# muziek (iTunes, hoesjes) en favorieten (Music Assistant) halen dingen op
+http_request:
+  verify_ssl: false
+  timeout: 6s
+  buffer_size_rx: 2048
+  buffer_size_tx: 2048
 
 time:
   - platform: homeassistant

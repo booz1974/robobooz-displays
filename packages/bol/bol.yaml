@@ -199,6 +199,7 @@ lvgl:
   pages:
     # ======== 0 · bol (de bol zelf tekent buiten LVGL om in het vierkant 123..597 x 103..577)
     - id: page_bol
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: 0x000000
       bg_opa: COVER
       widgets:

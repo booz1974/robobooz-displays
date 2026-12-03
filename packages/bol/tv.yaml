@@ -97,6 +97,7 @@ lvgl:
   pages:
     # ======== 6 · TV
     - id: page_tv
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: 0x050506
       bg_opa: COVER
       widgets:
