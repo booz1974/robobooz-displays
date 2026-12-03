@@ -1,0 +1,294 @@
+# =====================================================================
+# ROBOBOOZ display-test (retro Braun) - TV
+# Bravia: LCD met wat er speelt, afstandsbediening (aan/uit, HOME), app-toetsen; en de tv-toets op Thuis.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+text_sensor:
+  # tv-status: on / playing / paused = aan; off / standby / unavailable = uit
+  - {platform: homeassistant, id: tv_st, entity_id: media_player.bravia_tl2, internal: true, on_value: {script.execute: tv_render}}
+  - {platform: homeassistant, id: tv_app, entity_id: media_player.bravia_tl2, attribute: app_id, internal: true, on_value: {script.execute: tv_render}}
+
+script:
+  # ---- tv
+  - id: tv_render
+    then:
+      - lambda: |-
+          struct A { const char *key, *naam; int toets; };   // toets = app-toets op het tv-scherm (-1 = geen)
+          static const A apps[] = {
+            {"nlziet", "NLZIET", 1}, {"netflix", "NETFLIX", 0}, {"amazon", "PRIME", 2}, {"avod", "PRIME", 2},
+            {"primevideo", "PRIME", 2}, {"disney", "DISNEY+", 3}, {"spotify", "SPOTIFY", 4}, {"kpn", "KPN", -1},
+            {"hbo", "HBO MAX", -1}, {"wbd", "HBO MAX", -1}, {"videoland", "VIDEOLAND", -1}, {"youtube", "YOUTUBE", 5}};
+          const std::string &ts = id(tv_st).state;
+          bool on = !(ts.empty() || ts == "off" || ts == "standby" || ts == "unavailable" || ts == "unknown");
+          const A *hit = nullptr;
+          if (on) {
+            std::string a = id(tv_app).state;
+            for (auto &ch : a) ch = tolower((unsigned char) ch);
+            for (auto &x : apps) if (a.find(x.key) != std::string::npos) { hit = &x; break; }
+          }
+          // toets op Thuis
+          rb_led(id(th_tv_led), on);
+          lv_label_set_text(id(th_tv_lbl), on ? (hit ? hit->naam : "aan") : "uit");
+          // tv-scherm
+          lv_label_set_text(id(tv_naam), on ? (hit ? hit->naam : "TV") : "UIT");
+          lv_obj_set_style_text_color(id(tv_naam), lv_color_hex(on ? RB_LCD_TEKST : 0x7F8C99), 0);
+          lv_label_set_text(id(tv_bron), on ? (hit ? "APP" : "TV") : "-");
+          lv_label_set_text(id(tv_stand), on ? (ts == "playing" ? "SPEELT" : (ts == "paused" ? "PAUZE" : "AAN")) : "UIT");
+          lv_label_set_text(id(tv_aan_lbl), on ? "AAN" : "UIT");
+          lv_obj_set_style_bg_color(id(tv_led), lv_color_hex(on ? RB_ORANJE : 0x5A5D61), 0);
+          lv_label_set_text(id(tv_tip), on ? "tik op de oranje knop = tv uit" : "tik op de oranje knop of op een app = tv aan");
+          lv_obj_t *k[6] = {id(tv_a0), id(tv_a1), id(tv_a2), id(tv_a3), id(tv_a4), id(tv_a5)};
+          lv_obj_t *l[6] = {id(tv_a0_led), id(tv_a1_led), id(tv_a2_led), id(tv_a3_led), id(tv_a4_led), id(tv_a5_led)};
+          for (int i = 0; i < 6; i++) {
+            const bool deze = hit && hit->toets == i;
+            rb_knop(k[i], deze ? 1 : 0);
+            rb_led(l[i], deze, deze);
+          }
+
+  # aan/uit, apps en HOME gaan via script.display_teevee in HA: dat wekt de tv eerst met
+  # Wake-on-LAN als hij in diepe stand-by staat (dan is hij in HA 'unavailable' en doet een
+  # gewone 'aanzetten' niets), zet hem aan en gaat na het aanzetten altijd naar HOME.
+  - id: tv_aanuit
+    then:
+      - homeassistant.action:
+          action: script.display_teevee
+          data:
+            actie: aanuit
+
+  - id: tv_app_start
+    parameters:
+      adres: string
+    then:
+      - homeassistant.action:
+          action: script.display_teevee
+          data:
+            actie: app
+            app: !lambda 'return adres;'
+
+  - id: tv_home
+    then:
+      - homeassistant.action:
+          action: script.display_teevee
+          data:
+            actie: home
+
+lvgl:
+  pages:
+    # ======== 6 · TV
+    - id: page_tv
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
+      bg_color: ${c_pagina}
+      bg_opa: COVER
+      text_color: ${c_lcd_tekst}
+      widgets:
+        # ---- toetsenrij: de oranje toets = waar je bent
+        - button:
+            x: 18
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: 'rb_nav("page_thuis");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "THUIS"}
+        - button:
+            x: 133
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: 'rb_nav("page_muziek");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+        - button:
+            x: 248
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_licht
+              - lambda: 'rb_nav("page_licht");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "LICHT"}
+        - button:
+            x: 363
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: 'rb_nav("page_klimaat");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+        - button:
+            x: 478
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyo
+            on_press:
+              - lvgl.page.show: page_tv
+              - lambda: 'rb_nav("page_tv");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 5, text: "TV"}
+        - button:
+            x: 593
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_weer
+              - lambda: 'rb_nav("page_weer");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "WEER"}
+        # ---- LCD: wat er speelt
+        - obj:
+            x: 18
+            y: 78
+            width: 456
+            height: 262
+            styles: st_pnl
+            widgets:
+              - label: {x: 18, y: 16, text: "TELEVISIE · BRAVIA WOONKAMER", styles: st_lbl, text_color: 0xD8D3C9}
+              - obj: {id: tv_led, x: -18, y: 17, align: TOP_RIGHT, width: 9, height: 9, radius: 600, bg_color: 0x5A5D61, bg_opa: COVER}
+              - label: {id: tv_aan_lbl, x: -34, y: 16, align: TOP_RIGHT, text: "", styles: st_lbl}
+              - obj:
+                  x: 18
+                  y: 40
+                  width: 420
+                  height: 206
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 20, y: 16, text: "SPEELT NU", styles: st_lcdlbl}
+                    - label: {id: tv_naam, x: 18, y: 36, width: 384, long_mode: CLIP, text: "-", text_font: f_m54}
+                    - obj: {x: 20, y: 104, width: 380, height: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - label: {x: 20, y: 118, text: "BRON", styles: st_lcdlbl}
+                    - label: {x: 150, y: 118, text: "STAND", styles: st_lcdlbl}
+                    - label: {id: tv_bron, x: 20, y: 136, text: "-", text_font: f_m20}
+                    - label: {id: tv_stand, x: 150, y: 136, text: "-", text_font: f_m20}
+                    - label: {id: tv_tip, x: 20, y: 174, width: 380, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+        # ---- afstandsbediening: aan/uit en HOME
+        - obj:
+            x: 488
+            y: 78
+            width: 214
+            height: 262
+            radius: 22
+            bg_color: 0xD8D5CE
+            bg_opa: COVER
+            border_width: 4
+            border_side: BOTTOM
+            border_color: 0xB3AEA4
+            widgets:
+              - label: {align: TOP_MID, y: 16, text: "REMOTE", styles: st_lbl, text_color: 0x6B665D}
+              - button:
+                  align: TOP_MID
+                  y: 40
+                  width: 104
+                  height: 104
+                  radius: 600
+                  styles: st_keyo
+                  border_width: 4
+                  on_click: {script.execute: tv_aanuit}
+                  widgets:
+                    - label: {align: CENTER, text: "${i_power}", text_font: i34}
+              - button:
+                  x: 18
+                  y: 180
+                  width: 178
+                  height: 58
+                  radius: 12
+                  styles: st_keyd
+                  on_click: {script.execute: tv_home}
+                  widgets:
+                    - label: {x: 34, align: LEFT_MID, text: "${i_home}", text_font: i24}
+                    - label: {x: 70, align: LEFT_MID, text: "HOME"}
+        # ---- apps (staat de tv uit, dan zet HA hem eerst aan)
+        - obj:
+            x: 18
+            y: 354
+            width: 684
+            height: 348
+            styles: st_pnl
+            widgets:
+              - label: {x: 18, y: 16, text: "APPS · STAAT DE TV UIT, DAN EERST AAN, DAARNA DE APP", styles: st_lbl}
+              - button:
+                  id: tv_a0
+                  x: 16
+                  y: 40
+                  width: 210
+                  height: 141
+                  on_click: {script.execute: {id: tv_app_start, adres: "https://www.netflix.com/title"}}
+                  widgets:
+                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xE50914, bg_opa: COVER, clickable: false}
+                    - label: {align: CENTER, y: 2, text: "NETFLIX", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a0_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+              - button:
+                  id: tv_a1
+                  x: 237
+                  y: 40
+                  width: 210
+                  height: 141
+                  on_click: {script.execute: {id: tv_app_start, adres: "nlziet://"}}
+                  widgets:
+                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xF26B21, bg_opa: COVER, clickable: false}
+                    - label: {align: CENTER, y: 2, text: "NLZIET", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a1_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+              - button:
+                  id: tv_a2
+                  x: 458
+                  y: 40
+                  width: 212
+                  height: 141
+                  on_click: {script.execute: {id: tv_app_start, adres: "https://app.primevideo.com"}}
+                  widgets:
+                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x00A8E1, bg_opa: COVER, clickable: false}
+                    - label: {align: CENTER, y: 2, text: "PRIME", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a2_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+              - button:
+                  id: tv_a3
+                  x: 16
+                  y: 191
+                  width: 210
+                  height: 141
+                  on_click: {script.execute: {id: tv_app_start, adres: "https://www.disneyplus.com"}}
+                  widgets:
+                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x113CCF, bg_opa: COVER, clickable: false}
+                    - label: {align: CENTER, y: 2, text: "DISNEY+", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a3_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+              - button:
+                  id: tv_a4
+                  x: 237
+                  y: 191
+                  width: 210
+                  height: 141
+                  on_click: {script.execute: {id: tv_app_start, adres: "spotify://"}}
+                  widgets:
+                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x1ED760, bg_opa: COVER, clickable: false}
+                    - label: {align: CENTER, y: 2, text: "SPOTIFY", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a4_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+              - button:
+                  id: tv_a5
+                  x: 458
+                  y: 191
+                  width: 212
+                  height: 141
+                  on_click: {script.execute: {id: tv_app_start, adres: "https://www.youtube.com"}}
+                  widgets:
+                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xFF2020, bg_opa: COVER, clickable: false}
+                    - label: {align: CENTER, y: 2, text: "YOUTUBE", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a5_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}

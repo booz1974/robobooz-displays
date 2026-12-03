@@ -1,0 +1,504 @@
+# =====================================================================
+# ROBOBOOZ display-test (retro Braun) - Muziek
+# Wat er in de woonkamer speelt: hoes, bediening, volumeknop, spelers. Alles komt uit één HA-sensor:
+# sensor.display_muziek_woonkamer (HA kiest de speler en zoekt de radiohoes via iTunes).
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+# hoes van wat er in de woonkamer speelt: 250 px (Muziek), Thuis (156) wordt daar zelf uit verkleind
+image:
+  - platform: online_image
+    id: hoes_groot
+    url: "${ma_url}/favicon.png"
+    format: AUTO
+    type: RGB565
+    resize: 250x250
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update: {id: mz_hoes_img, src: hoes_groot}
+      - lvgl.widget.show: mz_hoes_img
+      - lambda: |-
+          rb_hoes_braun();   // cpp/braun.h: zelf verkleinen naar 156x156 (Thuis)
+    on_error:
+      - lambda: 'ESP_LOGW("hoes", "download mislukt (poging %d)", id(hoes_pogingen) + 1);'
+      - script.execute: hoes_opnieuw
+
+globals:
+  # muziek: 0 = woonkamer totaal, 1 = eettafel, 2 = woonkamer (Yamaha)
+  - id: mz_idx             # speler die we tonen en bedienen (kiest HA: wat speelt, anders gepauzeerd)
+    type: int
+    initial_value: "0"
+  - id: mz_st              # status per speler (playing / paused / idle / off ...)
+    type: std::array<std::string, 3>
+  - id: mz_speelt          # speelt er ergens in de woonkamer muziek
+    type: bool
+    initial_value: "false"
+  - id: mz_bron            # spelertoets: speler waar de muziek vandaan komt (-1 = op deze speler spelen/pauzeren)
+    type: int
+    initial_value: "-1"
+  - id: mz_url             # hoes die nu geladen is
+    type: std::string
+    initial_value: '""'
+  - id: hoes_pogingen
+    type: int
+    initial_value: "0"
+  - id: mz_vol_nu          # volume zoals HA het laatst gaf (0..100, -1 = onbekend)
+    type: int
+    initial_value: "-1"
+
+text_sensor:
+  # alles in één bericht: "speler|st0|st1|st2|volume|hoes|titel|artiest" (zie README, HA-sensoren)
+  - platform: homeassistant
+    id: mz_display
+    entity_id: sensor.display_muziek_woonkamer
+    attribute: display
+    internal: true
+    on_value: {script.execute: mz_render}
+
+script:
+  # ---- muziek: welke speler, wat speelt er, hoes, volume
+  - id: mz_render
+    mode: restart
+    then:
+      - lambda: |-
+          static const char *naam[3] = {"WOONKAMER TOTAAL", "EETTAFEL", "WOONKAMER"};
+          static const char *kort[3] = {"Woonkamer totaal", "Eettafel", "Woonkamer"};
+          auto f = rb_splits(rb_schoon(id(mz_display).state), '|');   // cpp/parsers.h
+          if (f.size() < 8) { ESP_LOGW("muziek", "sensor.display_muziek_woonkamer: onbekend formaat"); return; }
+          int pick = atoi(f[0].c_str());
+          if (pick < 0 || pick > 2) pick = 0;
+          std::string st[3] = {f[1], f[2], f[3]};
+          for (int k = 0; k < 3; k++) id(mz_st)[k] = st[k];
+          std::string u = f[5], ti = f[6], ar = f[7];
+          for (size_t k = 8; k < f.size(); k++) ar += "|" + f[k];
+          id(mz_idx) = pick;
+          const std::string &s = st[pick];
+          const bool speelt = s == "playing";
+          id(mz_speelt) = speelt;
+          const char *stand = speelt ? "speelt" : (s == "paused" ? "gepauzeerd" : "stil");
+
+          std::string status = std::string(speelt ? "SPEELT · " : (s == "paused" ? "PAUZE · " : "STIL · ")) + naam[pick];
+          lv_label_set_text(id(th_status), status.c_str());
+          lv_label_set_text(id(th_titel), ti.empty() ? "niets aan het spelen" : ti.c_str());
+          lv_label_set_text(id(th_artiest), ar.c_str());
+          lv_label_set_text(id(th_speler), kort[pick]);
+          lv_label_set_text(id(th_st), stand);
+          lv_label_set_text(id(mz_status), status.c_str());
+          lv_label_set_text(id(mz_titel), ti.empty() ? "niets aan het spelen" : ti.c_str());
+          lv_label_set_text(id(mz_artiest), ar.c_str());
+          lv_label_set_text(id(mz_play_ic), speelt ? "${i_pauze}" : "${i_play}");
+
+          // spelertoetsen: ledje aan = de speler die we tonen; daaronder wat hij doet
+          lv_obj_t *led[3] = {id(mz_sp0_led), id(mz_sp1_led), id(mz_sp2_led)};
+          lv_obj_t *rst[3] = {id(mz_sp0_st), id(mz_sp1_st), id(mz_sp2_st)};
+          for (int k = 0; k < 3; k++) {
+            rb_led(led[k], k == pick);
+            const char *t = st[k] == "playing" ? "speelt" : (st[k] == "paused" ? "pauze" : (st[k] == "off" || st[k].empty() ? "uit" : "stil"));
+            lv_label_set_text(rst[k], t);
+          }
+
+          // volume (niet terugzetten terwijl iemand draait of schuift)
+          if (!f[4].empty()) {
+            int p = atoi(f[4].c_str());
+            id(mz_vol_nu) = p;
+            lv_obj_t *a = (lv_obj_t *) id(mz_vol_arc), *c = (lv_obj_t *) id(fav_vol);
+            if (!lv_obj_has_state(a, LV_STATE_PRESSED)) {
+              lv_arc_set_value(a, p);
+              rb_knop_stip(id(mz_vol_stip), 60, p / 100.0f);
+            }
+            if (!lv_obj_has_state(c, LV_STATE_PRESSED)) lv_slider_set_value(c, p, LV_ANIM_OFF);
+            char n[8]; snprintf(n, sizeof(n), "%d", p);
+            lv_label_set_text(id(th_vol_lbl), n);
+            lv_label_set_text(id(mz_vol_lbl), n);
+            lv_label_set_text(id(fav_vol_lbl), n);
+          }
+
+          // rustscherm: muziekregel in de LCD-strook
+          if (speelt || s == "paused") {
+            std::string r = std::string(speelt ? "> " : "|| ") + (ti.empty() ? "" : ti) + (ar.empty() ? "" : " — " + ar);
+            lv_label_set_text(id(rs_muziek), r.c_str());
+          } else {
+            lv_label_set_text(id(rs_muziek), "tik om te openen");
+          }
+
+          // hoes: HA geeft al de juiste (Music Assistant, iTunes 400x400 bij radio, Commercial Break bij
+          // reclame, anders het zenderlogo); een relatief adres gaat via HA
+          if (!u.empty() && u[0] == '/') u = std::string("${ha_url}") + u;
+          if (u != id(mz_url)) {
+            id(mz_url) = u;
+            if (u.empty()) {
+              lv_obj_add_flag((lv_obj_t *) id(th_hoes_img), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag((lv_obj_t *) id(mz_hoes_img), LV_OBJ_FLAG_HIDDEN);
+            } else {
+              id(hoes_pogingen) = 0;
+              id(hoes_groot)->set_url(u);
+              id(hoes_groot)->update();
+            }
+          }
+
+  # hoes mislukt: nog twee keer proberen (na 3 en 10 s) als het nog dezelfde hoes is
+  - id: hoes_opnieuw
+    mode: restart
+    then:
+      - lambda: 'id(hoes_pogingen) += 1;'
+      - if:
+          condition:
+            lambda: 'return id(hoes_pogingen) <= 2 && !id(mz_url).empty();'
+          then:
+            - delay: !lambda 'return id(hoes_pogingen) == 1 ? 3000 : 10000;'
+            - lambda: 'id(hoes_groot)->update();'
+          else:
+            - lvgl.widget.hide: [mz_hoes_img, th_hoes_img]
+
+  # ---- spelertoets: de muziek naar speler k (0 = woonkamer totaal, 1 = eettafel, 2 = woonkamer)
+  #      speelt er iets op een andere speler, dan gaat die wachtrij hierheen (Music Assistant
+  #      transfer_queue) en stopt hij daar; speelt hij hier al, dan pauze
+  - id: mz_speler
+    parameters:
+      k: int
+    then:
+      - lambda: |-
+          auto &st = id(mz_st);
+          // de eerste speler die speelt (groepen eerst: de Yamaha speelt als lid van woonkamer totaal mee)
+          int speelt = -1, pauze = -1;
+          for (int j = 0; j < 3; j++) {
+            if (speelt < 0 && st[j] == "playing") speelt = j;
+            if (pauze < 0 && j != k && st[j] == "paused") pauze = j;
+          }
+          int bron = -1;                                   // -1 = hier spelen / pauzeren
+          if (speelt >= 0 && speelt != k) bron = speelt;   // speelt ergens anders: hierheen halen
+          else if (speelt < 0 && st[k] != "paused" && pauze >= 0) bron = pauze;   // gepauzeerd ergens anders
+          id(mz_bron) = bron;
+          ESP_LOGI("muziek", "speler %d: %s", k, bron >= 0 ? "wachtrij overzetten" : "spelen/pauze");
+      - if:
+          condition:
+            lambda: 'return id(mz_bron) >= 0;'
+          then:
+            - homeassistant.action:
+                action: music_assistant.transfer_queue
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+                    return std::string(e[k < 0 || k > 2 ? 2 : k]);
+                  source_player: !lambda |-
+                    static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+                    return std::string(e[id(mz_bron)]);
+                  auto_play: "true"
+          else:
+            - homeassistant.action:
+                action: media_player.media_play_pause
+                data:
+                  entity_id: !lambda |-
+                    static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+                    return std::string(e[k < 0 || k > 2 ? 2 : k]);
+
+  - id: mz_volume
+    parameters:
+      v: float
+    then:
+      - homeassistant.action:
+          action: media_player.volume_set
+          data:
+            entity_id: !lambda |-
+              static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+              return std::string(e[id(mz_idx)]);
+            volume_level: !lambda 'return str_sprintf("%.2f", v / 100.0f);'
+
+  # - / + naast de volumeknop: stappen van 3
+  - id: mz_vol_stap
+    parameters:
+      d: int
+    then:
+      - lambda: |-
+          int v = lv_arc_get_value(id(mz_vol_arc)) + d;
+          if (v < 0) v = 0;
+          if (v > 100) v = 100;
+          lv_arc_set_value(id(mz_vol_arc), v);
+          rb_knop_stip(id(mz_vol_stip), 60, v / 100.0f);
+          char n[8]; snprintf(n, sizeof(n), "%d", v);
+          lv_label_set_text(id(mz_vol_lbl), n);
+      - script.execute: mz_vol_zet
+
+  # pas na 0,6 s stilte versturen (een paar keer tikken = één opdracht)
+  - id: mz_vol_zet
+    mode: restart
+    then:
+      - delay: 600ms
+      - script.execute: {id: mz_volume, v: !lambda 'return (float) lv_arc_get_value(id(mz_vol_arc));'}
+
+  - id: mz_vorige
+    then:
+      - homeassistant.action:
+          action: media_player.media_previous_track
+          data:
+            entity_id: !lambda |-
+              static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+              return std::string(e[id(mz_idx)]);
+
+  - id: mz_pp
+    then:
+      - homeassistant.action:
+          action: media_player.media_play_pause
+          data:
+            entity_id: !lambda |-
+              static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+              return std::string(e[id(mz_idx)]);
+
+  - id: mz_volgende
+    then:
+      - homeassistant.action:
+          action: media_player.media_next_track
+          data:
+            entity_id: !lambda |-
+              static const char *e[3] = {"media_player.woonkamer_totaal", "media_player.eettafel", "media_player.yamaha_living_2"};
+              return std::string(e[id(mz_idx)]);
+
+lvgl:
+  pages:
+    # ======== 2 · Muziek (woonkamer)
+    - id: page_muziek
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
+      bg_color: ${c_pagina}
+      bg_opa: COVER
+      text_color: ${c_lcd_tekst}
+      widgets:
+        # ---- toetsenrij: de oranje toets = waar je bent
+        - button:
+            x: 18
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: 'rb_nav("page_thuis");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "THUIS"}
+        - button:
+            x: 133
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyo
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: 'rb_nav("page_muziek");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+        - button:
+            x: 248
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_licht
+              - lambda: 'rb_nav("page_licht");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "LICHT"}
+        - button:
+            x: 363
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: 'rb_nav("page_klimaat");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+        - button:
+            x: 478
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_tv
+              - lambda: 'rb_nav("page_tv");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "TV"}
+        - button:
+            x: 593
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_weer
+              - lambda: 'rb_nav("page_weer");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "WEER"}
+        # ---- hoes, titel, artiest
+        - obj:
+            x: 18
+            y: 78
+            width: 330
+            height: 408
+            styles: st_pnl
+            widgets:
+              - obj:
+                  x: 39
+                  y: 16
+                  width: 250
+                  height: 250
+                  radius: 4
+                  bg_color: 0x2E3033
+                  bg_opa: COVER
+                  clip_corner: true
+                  widgets:
+                    - label: {align: CENTER, text: "${i_noot}", text_font: i34, text_color: 0x55585C}
+                    - image: {id: mz_hoes_img, x: 0, y: 0, src: hoes_groot, hidden: true}
+              - obj: {x: 16, y: 284, width: 7, height: 7, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER}
+              - label: {id: mz_status, x: 30, y: 282, width: 280, long_mode: DOT, text: "", styles: st_lbl}
+              - label: {id: mz_titel, x: 16, y: 304, width: 296, height: 56, long_mode: DOT, text: "", text_font: f_t22}
+              - label: {id: mz_artiest, x: 16, y: 366, width: 296, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xC4BFB5}
+        # ---- volume: oranje draaiknop (draaien aan de ring), - / +
+        - obj:
+            x: 362
+            y: 78
+            width: 340
+            height: 408
+            styles: st_pnl
+            widgets:
+              - label: {x: 18, y: 16, text: "VOLUME", styles: st_lbl}
+              - obj:
+                  x: 85
+                  y: 70
+                  width: 170
+                  height: 170
+                  radius: 600
+                  bg_color: "${c_oranje}"
+                  bg_opa: COVER
+                  border_width: 8
+                  border_color: 0x2E3033
+                  widgets:
+                    - obj: {id: mz_vol_stip, x: 71, y: 8, width: 12, height: 12, radius: 600, bg_color: 0xFFF3E8, bg_opa: COVER, clickable: false}
+              - arc:
+                  id: mz_vol_arc
+                  x: 55
+                  y: 40
+                  width: 230
+                  height: 230
+                  min_value: 0
+                  max_value: 100
+                  value: 0
+                  start_angle: 135
+                  end_angle: 45
+                  adjustable: true
+                  ext_click_area: 10
+                  on_value:
+                    - lambda: |-
+                        rb_knop_stip(id(mz_vol_stip), 60, x / 100.0f);
+                        char n[8]; snprintf(n, sizeof(n), "%d", (int) x);
+                        lv_label_set_text(id(mz_vol_lbl), n);
+                  on_release:
+                    - script.execute: {id: mz_volume, v: !lambda 'return (float) lv_arc_get_value(id(mz_vol_arc));'}
+              - button:
+                  x: 18
+                  y: 290
+                  width: 56
+                  height: 48
+                  styles: st_keyd
+                  on_click: {script.execute: {id: mz_vol_stap, d: -3}}
+                  widgets:
+                    - label: {align: CENTER, text: "${i_min}", text_font: i24}
+              - obj:
+                  x: 84
+                  y: 290
+                  width: 172
+                  height: 48
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 40, align: LEFT_MID, text: "VOL", styles: st_lcdlbl}
+                    - label: {id: mz_vol_lbl, x: 84, align: LEFT_MID, text: "-", text_font: f_m28}
+              - button:
+                  x: 266
+                  y: 290
+                  width: 56
+                  height: 48
+                  styles: st_keyd
+                  on_click: {script.execute: {id: mz_vol_stap, d: 3}}
+                  widgets:
+                    - label: {align: CENTER, text: "${i_plus}", text_font: i24}
+              - label: {x: 18, y: 360, width: 304, text_align: CENTER, text: "draai aan de ring, of tik - / +", text_font: f_t13, text_color: 0x6F6B63}
+        # ---- bediening
+        - button:
+            x: 18
+            y: 500
+            width: 165
+            height: 70
+            on_click: {script.execute: mz_vorige}
+            widgets:
+              - label: {align: CENTER, text: "${i_vorige}", text_font: i34}
+        - button:
+            x: 191
+            y: 500
+            width: 165
+            height: 70
+            styles: st_keyo
+            on_click: {script.execute: mz_pp}
+            widgets:
+              - label: {id: mz_play_ic, align: CENTER, text: "${i_play}", text_font: i34}
+        - button:
+            x: 364
+            y: 500
+            width: 165
+            height: 70
+            on_click: {script.execute: mz_volgende}
+            widgets:
+              - label: {align: CENTER, text: "${i_volgende}", text_font: i34}
+        - button:
+            x: 537
+            y: 500
+            width: 165
+            height: 70
+            on_press:
+              - lvgl.page.show: page_fav
+              - lambda: |-
+                  rb_nav("page_fav");
+                  if (id(fav_btns).empty()) id(fav_fetch).execute();
+              - script.execute: fav_mark
+              - delay: 300ms
+              - script.execute: fav_art_kick
+            widgets:
+              - label: {align: CENTER, y: -11, text: "${i_ster}", text_font: i24}
+              - label: {align: CENTER, y: 16, text: "FAVORIETEN"}
+        # ---- spelers: tik = de muziek naar deze speler; speelt hij hier al = pauze
+        - label: {x: 18, y: 584, text: "SPELER · TIK = MUZIEK GAAT HIERHEEN, NOG EENS = PAUZE", styles: st_lbl}
+        - button:
+            x: 18
+            y: 604
+            width: 222
+            height: 98
+            on_click: {script.execute: {id: mz_speler, k: 0}}
+            widgets:
+              - obj: {id: mz_sp0_led, styles: st_led, align: TOP_MID, y: 14, clickable: false}
+              - label: {align: TOP_MID, y: 36, text: "WOONKAMER TOTAAL"}
+              - label: {id: mz_sp0_st, align: TOP_MID, y: 62, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+        - button:
+            x: 248
+            y: 604
+            width: 222
+            height: 98
+            on_click: {script.execute: {id: mz_speler, k: 1}}
+            widgets:
+              - obj: {id: mz_sp1_led, styles: st_led, align: TOP_MID, y: 14, clickable: false}
+              - label: {align: TOP_MID, y: 36, text: "EETTAFEL"}
+              - label: {id: mz_sp1_st, align: TOP_MID, y: 62, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+        - button:
+            x: 478
+            y: 604
+            width: 222
+            height: 98
+            on_click: {script.execute: {id: mz_speler, k: 2}}
+            widgets:
+              - obj: {id: mz_sp2_led, styles: st_led, align: TOP_MID, y: 14, clickable: false}
+              - label: {align: TOP_MID, y: 36, text: "WOONKAMER"}
+              - label: {id: mz_sp2_st, align: TOP_MID, y: 62, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}

@@ -1,0 +1,349 @@
+# =====================================================================
+# ROBOBOOZ display-test (retro Braun) - Thuis
+# Het hoofdscherm: wat speelt, LCD met klok en weer, snelkeuzetoetsen, afvalrooster en thermostaat.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+sensor:
+  # afval: dagen tot ophalen
+  - {platform: homeassistant, id: af_pa, entity_id: sensor.afvalinfo_home_papier, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_gf, entity_id: sensor.afvalinfo_home_gft, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_pb, entity_id: sensor.afvalinfo_home_pbd, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+  - {platform: homeassistant, id: af_re, entity_id: sensor.afvalinfo_home_restafval, attribute: days_until_collection_date, internal: true, on_value: {script.execute: afval_render}}
+
+script:
+  # ---- afval: vandaag / morgen / 'ma 7 dec' (binnenkort = oranje)
+  - id: afval_render
+    then:
+      - lambda: |-
+          static const char *dag[] = {"zo", "ma", "di", "wo", "do", "vr", "za"};
+          static const char *mnd[] = {"jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"};
+          auto wanneer = [&](float d) -> std::string {
+            if (std::isnan(d)) return "-";
+            int n = (int) lroundf(d);
+            if (n <= 0) return "vandaag";
+            if (n == 1) return "morgen";
+            auto t = id(system_time).now();
+            if (!t.is_valid()) { char b[16]; snprintf(b, sizeof(b), "over %d d", n); return b; }
+            ESPTime x = ESPTime::from_epoch_local(t.timestamp + (time_t) n * 86400);
+            char b[20]; snprintf(b, sizeof(b), "%s %d %s", dag[x.day_of_week - 1], x.day_of_month, mnd[x.month - 1]);
+            return b;
+          };
+          auto zet = [&](lv_obj_t *lbl, float d) {
+            std::string s = wanneer(d);
+            lv_label_set_text(lbl, s.c_str());
+            bool binnenkort = !std::isnan(d) && d < 1.5f;
+            lv_obj_set_style_text_color(lbl, lv_color_hex(binnenkort ? 0xFFB27A : RB_LCD_TEKST), 0);
+          };
+          zet(id(th_af0), id(af_pa).state);
+          zet(id(th_af1), id(af_gf).state);
+          float pb = id(af_pb).state, re = id(af_re).state;
+          const char *naam = "PMD + REST";
+          float d = pb;
+          if (!std::isnan(pb) && !std::isnan(re) && lroundf(pb) != lroundf(re)) {
+            if (re < pb) { naam = "RESTAFVAL"; d = re; } else { naam = "PMD"; }
+          } else if (std::isnan(pb)) { naam = "RESTAFVAL"; d = re; }
+          lv_label_set_text(id(th_af2_naam), naam);
+          zet(id(th_af2), d);
+
+lvgl:
+  pages:
+    # ======== 1 · Thuis (woonkamer)
+    - id: page_thuis
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
+      bg_color: ${c_pagina}
+      bg_opa: COVER
+      text_color: ${c_lcd_tekst}
+      widgets:
+        # ---- toetsenrij: de oranje toets = waar je bent
+        - button:
+            x: 18
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyo
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: 'rb_nav("page_thuis");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 5, text: "THUIS"}
+        - button:
+            x: 133
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: 'rb_nav("page_muziek");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+        - button:
+            x: 248
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_licht
+              - lambda: 'rb_nav("page_licht");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "LICHT"}
+        - button:
+            x: 363
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: 'rb_nav("page_klimaat");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+        - button:
+            x: 478
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_tv
+              - lambda: 'rb_nav("page_tv");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "TV"}
+        - button:
+            x: 593
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_weer
+              - lambda: 'rb_nav("page_weer");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "WEER"}
+        # ---- nu speelt (tik = Muziek)
+        - button:
+            id: th_np
+            x: 18
+            y: 78
+            width: 434
+            height: 300
+            styles: st_pnl
+            text_color: ${c_lcd_tekst}
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: 'rb_nav("page_muziek");'
+            widgets:
+              - obj:
+                  x: 16
+                  y: 16
+                  width: 156
+                  height: 156
+                  radius: 4
+                  bg_color: 0x2E3033
+                  bg_opa: COVER
+                  clip_corner: true
+                  clickable: false
+                  widgets:
+                    - label: {align: CENTER, text: "${i_noot}", text_font: i34, text_color: 0x55585C}
+                    - image: {id: th_hoes_img, x: 0, y: 0, src: hoes_groot, hidden: true}
+              - obj: {x: 188, y: 22, width: 7, height: 7, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false}
+              - label: {id: th_status, x: 202, y: 20, width: 216, long_mode: DOT, text: "", styles: st_lbl}
+              - label: {id: th_titel, x: 188, y: 42, width: 230, height: 56, long_mode: DOT, text: "", text_font: f_t22}
+              - label: {id: th_artiest, x: 188, y: 104, width: 230, height: 40, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xC4BFB5}
+              - obj: {x: 16, y: 188, width: 402, height: 1, bg_color: 0x34373A, bg_opa: COVER, clickable: false}
+              - label: {x: 16, y: 204, text: "SPELER", styles: st_lbl}
+              - label: {x: 160, y: 204, text: "VOL", styles: st_lbl}
+              - label: {x: 260, y: 204, text: "STATUS", styles: st_lbl}
+              - label: {id: th_speler, x: 16, y: 226, width: 136, long_mode: DOT, text: "-", text_font: f_t15}
+              - label: {id: th_vol_lbl, x: 160, y: 223, text: "-", text_font: f_m20}
+              - label: {id: th_st, x: 260, y: 226, width: 150, long_mode: DOT, text: "-", text_font: f_t15}
+              - label: {x: 16, y: 266, text: "tik = muziek", text_font: f_t13, text_color: 0x6F6B63}
+        # ---- LCD: klok (tik = rustscherm), binnen / buiten, weer
+        - button:
+            x: 466
+            y: 78
+            width: 236
+            height: 300
+            styles: st_lcd
+            text_color: ${c_lcd_tekst}
+            on_press:
+              - lambda: |-
+                  if (id(bol_fase) == 2) id(bol_fase) = 5;
+                  ESP_LOGI("nav", "klok: terug naar het rooster");
+            widgets:
+              - label: {id: th_datum, x: 20, y: 18, width: 200, long_mode: DOT, text: "", styles: st_lcdlbl}
+              - label: {id: th_tijd, x: 16, y: 36, text: "--:--", text_font: f_m64}
+              - obj: {x: 20, y: 112, width: 196, height: 1, bg_color: 0x2D4157, bg_opa: COVER, clickable: false}
+              - label: {x: 20, y: 126, text: "BINNEN", styles: st_lcdlbl}
+              - label: {x: 120, y: 126, text: "BUITEN", styles: st_lcdlbl}
+              - label: {id: th_kl_temp, x: 20, y: 144, text: "--°", text_font: f_m28}
+              - label: {id: th_wr_temp, x: 120, y: 144, text: "--°", text_font: f_m28}
+              - label: {id: th_wr_ic, x: 18, y: 192, text: "${w_cloudy}", text_font: i34, text_color: 0xC9D3DE}
+              - label: {id: th_wr_txt, x: 62, y: 192, width: 156, height: 92, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+        # ---- snelkeuze
+        - label: {x: 18, y: 392, text: "SNELKEUZE", styles: st_lbl}
+        - button:
+            id: th_lamp
+            x: 18
+            y: 412
+            width: 130
+            height: 84
+            on_short_click:
+              - script.execute: lampen_alles
+            on_long_press:
+              - lvgl.page.show: page_licht
+              - lambda: 'rb_nav("page_licht");'
+            widgets:
+              - obj: {id: th_lamp_led, styles: st_led, align: TOP_MID, y: 10, clickable: false}
+              - label: {align: TOP_MID, y: 22, text: "LAMPEN"}
+              - obj:
+                  align: TOP_MID
+                  y: 40
+                  width: 80
+                  height: 18
+                  clickable: false
+                  widgets:
+                    - obj: {id: th_lp0, x: 0, y: 0, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp1, x: 10, y: 0, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp2, x: 20, y: 0, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp3, x: 30, y: 0, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp4, x: 40, y: 0, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp5, x: 50, y: 0, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp6, x: 60, y: 0, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp7, x: 70, y: 0, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp8, x: 0, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp9, x: 10, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp10, x: 20, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp11, x: 30, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp12, x: 40, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp13, x: 50, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp14, x: 60, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+                    - obj: {id: th_lp15, x: 70, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
+              - label: {id: th_lamp_lbl, align: TOP_MID, y: 63, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+        - button:
+            id: th_sfeer
+            x: 156
+            y: 412
+            width: 130
+            height: 84
+            on_press:
+              - lvgl.page.show: page_licht
+              - lambda: 'rb_nav("page_licht");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 10, clickable: false}
+              - label: {align: TOP_MID, y: 28, text: "SFEER"}
+              - label: {id: th_rij_sfeer, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "kies", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+        - button:
+            id: th_tv
+            x: 294
+            y: 412
+            width: 130
+            height: 84
+            on_press:
+              - lvgl.page.show: page_tv
+              - lambda: 'rb_nav("page_tv");'
+            widgets:
+              - obj: {id: th_tv_led, styles: st_led, align: TOP_MID, y: 10, clickable: false}
+              - label: {align: TOP_MID, y: 28, text: "TV"}
+              - label: {id: th_tv_lbl, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+        - button:
+            id: th_zw
+            x: 432
+            y: 412
+            width: 130
+            height: 84
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: 'rb_nav("page_klimaat");'
+            widgets:
+              - obj: {id: th_zw_led, styles: st_led, align: TOP_MID, y: 10, clickable: false}
+              - label: {align: TOP_MID, y: 28, text: "ZONWERING"}
+              - label: {id: th_rij_zw, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+        - button:
+            id: th_str
+            x: 570
+            y: 412
+            width: 130
+            height: 84
+            styles: st_keyo
+            on_press:
+              - lvgl.page.show: page_weer
+              - lambda: 'rb_nav("page_weer");'
+            widgets:
+              - label: {align: TOP_MID, y: 12, text: "STROOM"}
+              - label: {id: th_rij_str, align: TOP_MID, y: 30, text: "-- W", text_font: f_m20, text_letter_space: 0}
+              - label: {id: th_rij_str_naam, align: TOP_MID, y: 58, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t13, text_letter_space: 0}
+        # ---- afvalrooster
+        - obj:
+            x: 18
+            y: 510
+            width: 474
+            height: 192
+            styles: st_pnl
+            widgets:
+              - label: {x: 16, y: 14, text: "AFVALROOSTER", styles: st_lbl}
+              - obj:
+                  x: 16
+                  y: 38
+                  width: 140
+                  height: 138
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 14, y: 14, text: "PAPIER", styles: st_lcdlbl}
+                    - label: {id: th_af0, x: 14, y: 98, width: 120, long_mode: DOT, text: "-", text_font: f_m20}
+              - obj:
+                  x: 166
+                  y: 38
+                  width: 140
+                  height: 138
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 14, y: 14, text: "GFT", styles: st_lcdlbl}
+                    - label: {id: th_af1, x: 14, y: 98, width: 120, long_mode: DOT, text: "-", text_font: f_m20}
+              - obj:
+                  x: 316
+                  y: 38
+                  width: 140
+                  height: 138
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: th_af2_naam, x: 14, y: 14, width: 120, long_mode: DOT, text: "PMD + REST", styles: st_lcdlbl}
+                    - label: {id: th_af2, x: 14, y: 98, width: 120, long_mode: DOT, text: "-", text_font: f_m20}
+        # ---- thermostaat (tik = Klimaat)
+        - button:
+            x: 506
+            y: 510
+            width: 196
+            height: 192
+            styles: st_pnl
+            text_color: ${c_lcd_tekst}
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: 'rb_nav("page_klimaat");'
+            widgets:
+              - label: {x: 16, y: 14, text: "KLIMAAT", styles: st_lbl}
+              - obj:
+                  x: 16
+                  y: 48
+                  width: 74
+                  height: 74
+                  radius: 600
+                  bg_color: "${c_oranje}"
+                  bg_opa: COVER
+                  border_width: 5
+                  border_color: 0x2E3033
+                  clickable: false
+                  widgets:
+                    - obj: {id: th_kl_stip, x: 28, y: 6, width: 8, height: 8, radius: 600, bg_color: 0xFFF3E8, bg_opa: COVER, clickable: false}
+              - label: {x: 104, y: 58, text: "DOEL", styles: st_lbl}
+              - label: {id: th_kl_doel, x: 104, y: 76, text: "--°", text_font: f_m28}
+              - obj: {id: th_kl_led, x: 16, y: 146, width: 9, height: 9, radius: 600, bg_color: 0x5A5D61, bg_opa: COVER, clickable: false}
+              - label: {id: th_kl_txt, x: 32, y: 142, width: 150, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xC4BFB5}

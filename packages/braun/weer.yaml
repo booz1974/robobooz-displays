@@ -1,0 +1,906 @@
+# =====================================================================
+# ROBOBOOZ display-test (retro Braun) - Weer + stroom, en Per uur
+# Weer: nu (met rustige puntjes die bij het weer passen), regen komende 2 uur (Buienradar),
+# 5 dagen; toets PER UUR = 8 uur vooruit + de regen groot.
+# Stroom: draaispoelmeter (terug <-> net), zon nu, kosten, stroom, gas en water. Alles komt
+# uit één HA-sensor: sensor.display_energie (elke 3 s); ook de kleur van het rooster.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+globals:
+  - id: regen_tip          # 'droog komende 2 uur' e.d. (ook op Thuis)
+    type: std::string
+    initial_value: '""'
+  - id: wr_soort           # weer nu: 0 bewolkt, 1 zon, 2 nacht, 3 regen, 4 stortregen, 5 sneeuw,
+    type: int              #          6 onweer, 7 mist, 8 wind, 9 half bewolkt (cpp/parsers.h)
+    initial_value: "0"
+  - id: str_zon            # aandeel zon in wat het huis nu gebruikt (0..1)
+    type: float
+    initial_value: "0"
+  - id: str_ok             # P1-meter bekend
+    type: bool
+    initial_value: "false"
+  - id: en_v               # waarden uit sensor.display_energie (NAN = onbekend), volgorde:
+    # 0 P1 W, 1 zon W, 2 kosten d, 3 kosten m, 4 stroom d, 5 stroom m, 6 gas d, 7 gas m,
+    # 8 zon kWh d, 9 bespaard d, 10 import d, 11 export d, 12 import m, 13 export m, 14 water m3 d
+    type: std::array<float, 15>
+    initial_value: '[]{ std::array<float, 15> a; a.fill(NAN); return a; }()'
+
+interval:
+  # ---- weerscherm: rustige puntjes in het LCD-venster 'nu buiten' (10x per seconde, alleen als het weerscherm open is)
+  - interval: 100ms
+    then:
+      - lambda: |-
+          if (id(bol_fase) != 2 || !id(page_weer)->is_showing()) return;
+          const int N = 28;
+          const float W = 230.0f, H = 148.0f;
+          static lv_obj_t *dot[N];
+          static lv_obj_t *gloed = nullptr;
+          static float sz[N], rr[N], ff[N], gg[N];
+          static int vorige = -1;
+          lv_obj_t *lucht = id(wr_lucht);
+          auto maak = [&](int d) -> lv_obj_t * {
+            lv_obj_t *o = lv_obj_create(lucht);
+            lv_obj_remove_style_all(o);
+            lv_obj_set_size(o, d, d);
+            lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+            lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+            lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+            lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+            return o;
+          };
+          if (gloed == nullptr) {
+            gloed = maak(110);                                   // eerst: ligt achter de puntjes
+            for (int k = 0; k < N; k++) {
+              dot[k] = maak(4);
+              ff[k] = k * 0.6180339f - floorf(k * 0.6180339f);   // gelijk verspreid
+              gg[k] = k * 0.7548777f - floorf(k * 0.7548777f);   // tweede richting
+              float h = sinf(k * 78.233f) * 43758.5453f; rr[k] = h - floorf(h);   // vaste 'dobbelsteen'
+            }
+          }
+          const int s = id(wr_soort);
+          // per soort: kleur, tweede kleur, aantal puntjes, kleinste en grootste maat
+          struct P { uint32_t k1, k2; int n; float d0, d1; };
+          static const P tab[10] = {
+            {0x8C9099, 0x6A6E76, 22, 4, 9},  {0xF2C46B, 0xFFE2A0, 18, 3, 6}, {0xDDE4FF, 0xA9B8FF, 26, 2, 3},
+            {0x5B9BFF, 0x8DB8FF, 20, 3, 4},  {0x4C8DFF, 0x7FA9FF, 28, 3, 5}, {0xEEF3FA, 0xC9D6E8, 24, 3, 7},
+            {0x8C7CFF, 0x5B9BFF, 22, 3, 4},  {0xB5B5B5, 0x8C8C8C, 16, 10, 18}, {0xBFD8D2, 0x8FB5AC, 20, 2, 4},
+            {0xF2C46B, 0x8C9099, 20, 3, 7}};
+          const P &p = tab[(s >= 0 && s < 10) ? s : 0];
+          if (s != vorige) {                                     // nieuwe soort: maat en kleur één keer zetten
+            vorige = s;
+            for (int k = 0; k < N; k++) {
+              sz[k] = p.d0 + rr[k] * (p.d1 - p.d0);
+              lv_obj_set_size(dot[k], (int32_t) sz[k], (int32_t) sz[k]);
+              uint32_t c = (k % 3 == 0) ? p.k2 : p.k1;
+              if (s == 9) c = k < 8 ? 0xF2C46B : 0x8C9099;       // half bewolkt: wat zon, wat wolk
+              lv_obj_set_style_bg_color(dot[k], lv_color_hex(c), 0);
+              if (k >= p.n) lv_obj_set_style_bg_opa(dot[k], LV_OPA_TRANSP, 0);
+            }
+            const bool g = s == 1 || s == 2 || s == 6 || s == 9;
+            uint32_t gk = s == 2 ? 0x6F7FD8 : (s == 6 ? 0x8C6CFF : 0xF2A93B);
+            lv_obj_set_style_bg_color(gloed, lv_color_hex(gk), 0);
+            lv_obj_set_pos(gloed, (int32_t) (W - 110 + 10), -40);
+            if (!g) lv_obj_set_style_bg_opa(gloed, LV_OPA_TRANSP, 0);
+          }
+          const float t = millis() / 1000.0f;
+          // zachte gloed rechtsboven (zon, maan, onweer); onweer: af en toe langzaam oplichten
+          if (s == 1 || s == 9) lv_obj_set_style_bg_opa(gloed, (lv_opa_t) (255.0f * (0.09f + 0.04f * sinf(t * 0.4f))), 0);
+          else if (s == 2) lv_obj_set_style_bg_opa(gloed, (lv_opa_t) (255.0f * 0.08f), 0);
+          else if (s == 6) {
+            float q = sinf(t * 0.9f); q = q > 0 ? powf(q, 8.0f) : 0.0f;
+            lv_obj_set_style_bg_opa(gloed, (lv_opa_t) (255.0f * (0.04f + 0.22f * q)), 0);
+          }
+          for (int k = 0; k < p.n && k < N; k++) {
+            const float f = ff[k], r = rr[k], d = sz[k];
+            float x, y, opa;
+            if (s == 3 || s == 4 || s == 6) {                    // regen: langzaam vallen
+              float v = (s == 4 ? 30.0f : (s == 6 ? 22.0f : 16.0f)) * (0.8f + 0.4f * r);
+              y = fmodf(t * v + f * (H + 20.0f), H + 20.0f) - 10.0f;
+              x = 8.0f + f * (W - 16.0f) + sinf(t * 0.3f + k) * 2.0f;
+              opa = (0.35f + 0.45f * r) * (1.0f - 0.5f * std::max(0.0f, y) / H);
+            } else if (s == 5) {                                 // sneeuw: dwarrelen
+              float v = 6.0f * (0.7f + 0.6f * r);
+              y = fmodf(t * v + f * (H + 20.0f), H + 20.0f) - 10.0f;
+              x = 8.0f + f * (W - 16.0f) + sinf(t * 0.45f + k * 1.3f) * 10.0f;
+              opa = 0.5f + 0.4f * r;
+            } else if (s == 1 || (s == 9 && k < 8)) {            // zon: heel langzaam rond de gloed
+              float straal = 20.0f + r * 60.0f;
+              float hoek = k * 2.3999632f + t * (0.05f + 0.04f * r) * (k % 2 ? 1.0f : -1.0f);
+              x = (W - 45.0f) + cosf(hoek) * straal;
+              y = 20.0f + sinf(hoek) * straal * 0.8f;
+              opa = (0.25f + 0.45f * (0.5f + 0.5f * sinf(t * 0.7f + k))) * (1.0f - straal / 100.0f);
+            } else if (s == 2) {                                 // nacht: sterren twinkelen
+              x = 10.0f + f * (W - 20.0f);
+              y = 8.0f + gg[k] * (H - 16.0f);
+              opa = 0.15f + 0.75f * (0.5f + 0.5f * sinf(t * (0.5f + r * 0.6f) + k * 2.1f));
+            } else if (s == 8) {                                 // wind: opzij waaien, licht golvend
+              float v = 22.0f * (0.7f + 0.6f * r);
+              x = fmodf(f * (W + 20.0f) + t * v, W + 20.0f) - 10.0f;
+              y = 20.0f + gg[k] * (H - 40.0f) + sinf(t * 0.8f + x * 0.02f) * 8.0f;
+              opa = 0.3f + 0.4f * r;
+            } else {                                             // wolken / mist: langzaam drijven
+              float v = (s == 7 ? 3.0f : 5.0f) * (0.6f + 0.8f * r);
+              x = fmodf(f * (W + 40.0f) + t * v, W + 40.0f) - 20.0f;
+              if (s == 7) { y = gg[k] * (H - d); opa = 0.08f + 0.12f * r; }
+              else { y = 30.0f + (k % 3) * 45.0f + sinf(t * 0.2f + k) * 6.0f + r * 20.0f; opa = 0.22f + 0.33f * r; }
+            }
+            lv_obj_set_pos(dot[k], (int32_t) (x - d / 2), (int32_t) (y - d / 2));
+            lv_obj_set_style_bg_opa(dot[k], (lv_opa_t) (255.0f * std::min(1.0f, std::max(0.0f, opa))), 0);
+          }
+
+sensor:
+  # buiten
+  - {platform: homeassistant, id: weer_t, entity_id: weather.de_scholekster, attribute: temperature, internal: true, on_value: {script.execute: weer_render}}
+
+text_sensor:
+  - {platform: homeassistant, id: weer_st, entity_id: weather.de_scholekster, internal: true, on_value: {script.execute: weer_render}}
+  # 'Uur|toestand|temp;...' en 'Dag|toestand|min|max;...' (automatisering voor de displays)
+  - {platform: homeassistant, id: weer_uren, entity_id: input_text.weer_uren_display, internal: true, on_value: {script.execute: weer_render}}
+  - {platform: homeassistant, id: weer_dagen, entity_id: input_text.weer_dagen_display, internal: true, on_value: {script.execute: weer_render}}
+  # Buienradar: 24 x 5 min als 'waarde|HH:MM ...'
+  - {platform: homeassistant, id: weer_regen, entity_id: sensor.neerslag_buienradar_regen_data, attribute: data, internal: true, on_value: {script.execute: regen_render}}
+  # stroom en kosten: alles in één bericht (zie README, HA-sensoren)
+  - platform: homeassistant
+    id: en_display
+    entity_id: sensor.display_energie
+    attribute: display
+    internal: true
+    on_value:
+      - lambda: |-
+          auto f = rb_splits(rb_schoon(x), '|');   // cpp/parsers.h
+          for (int k = 0; k < 15; k++)
+            id(en_v)[k] = (k < (int) f.size() && !f[k].empty()) ? (float) atof(f[k].c_str()) : NAN;
+      - script.execute: str_render
+      - script.execute: en_render
+
+script:
+  # ---- weer: Thuis, rustscherm, nu, 5 dagen en per uur
+  - id: weer_render
+    then:
+      - lambda: |-
+          struct W { const char *k, *nl, *ic; };
+          static const W tab[] = {
+            {"clear-night", "helder", "${w_night}"}, {"cloudy", "bewolkt", "${w_cloudy}"}, {"fog", "mist", "${w_fog}"},
+            {"hail", "hagel", "${w_hail}"}, {"lightning", "onweer", "${w_lightning}"},
+            {"lightning-rainy", "onweer", "${w_lightningrainy}"}, {"partlycloudy", "half bewolkt", "${w_partly}"},
+            {"pouring", "stortregen", "${w_pouring}"}, {"rainy", "regen", "${w_rainy}"}, {"snowy", "sneeuw", "${w_snowy}"},
+            {"snowy-rainy", "natte sneeuw", "${w_snowyrainy}"}, {"sunny", "zonnig", "${w_sunny}"},
+            {"windy", "wind", "${w_windy}"}, {"windy-variant", "wind", "${w_windy}"}, {"exceptional", "bijzonder", "${w_cloudy}"}};
+          auto zoek = [&](const std::string &k) -> const W * {
+            for (auto &x : tab) if (k == x.k) return &x;
+            return nullptr;
+          };
+          auto graden = [](float v, bool komma) -> std::string {
+            if (std::isnan(v)) return "--°";
+            char b[16];
+            if (komma) { snprintf(b, sizeof(b), "%.1f°", v); for (char *p = b; *p; p++) if (*p == '.') *p = ','; }
+            else snprintf(b, sizeof(b), "%d°", (int) lroundf(v));
+            return b;
+          };
+          auto splits = rb_splits;   // cpp/parsers.h
+
+          // nu
+          const W *nu = zoek(id(weer_st).state);
+          std::string ws = id(weer_st).state;
+          std::string nl = nu ? nu->nl : ((ws.empty() || ws == "unavailable" || ws == "unknown") ? std::string("--") : ws);
+          const char *ic = nu ? nu->ic : "${w_cloudy}";
+          float t = id(weer_t).state;
+          std::string g1 = graden(t, true), g0 = graden(t, false);
+          const int soort = rb_weer_soort(ws);          // cpp/parsers.h
+          id(wr_soort) = soort;
+          const uint32_t accent = rb_weer_kleur(soort);
+          lv_label_set_text(id(th_wr_temp), g0.c_str());
+          lv_label_set_text(id(th_wr_ic), ic);
+          lv_obj_set_style_text_color(id(th_wr_ic), lv_color_hex(accent), 0);
+          lv_label_set_text(id(rs_buiten), g0.c_str());
+          lv_label_set_text(id(kl_buiten), g0.c_str());
+          lv_label_set_text(id(wr_temp), g1.c_str());
+          lv_label_set_text(id(wr_ic), ic);
+          lv_obj_set_style_text_color(id(wr_ic), lv_color_hex(accent), 0);
+          lv_label_set_text(id(wr_toestand), nl.c_str());
+          std::string thuis = nl + (id(regen_tip).empty() ? std::string("") : " · " + id(regen_tip));
+          lv_label_set_text(id(th_wr_txt), thuis.c_str());
+
+          // per uur: 'uur|toestand|temp' -> tijd, icoon, temperatuur en een staafje (hoogte = temperatuur)
+          lv_obj_t *uu[8] = {id(wu_u0), id(wu_u1), id(wu_u2), id(wu_u3), id(wu_u4), id(wu_u5), id(wu_u6), id(wu_u7)};
+          lv_obj_t *ui[8] = {id(wu_i0), id(wu_i1), id(wu_i2), id(wu_i3), id(wu_i4), id(wu_i5), id(wu_i6), id(wu_i7)};
+          lv_obj_t *ut[8] = {id(wu_t0), id(wu_t1), id(wu_t2), id(wu_t3), id(wu_t4), id(wu_t5), id(wu_t6), id(wu_t7)};
+          lv_obj_t *ub[8] = {id(wu_b0), id(wu_b1), id(wu_b2), id(wu_b3), id(wu_b4), id(wu_b5), id(wu_b6), id(wu_b7)};
+          auto uren = splits(id(weer_uren).state, ';');
+          float tmin = 1e9f, tmax = -1e9f, tv[8];
+          bool ok[8];
+          for (int k = 0; k < 8; k++) {
+            ok[k] = false; tv[k] = NAN;
+            if (k < (int) uren.size()) {
+              auto f = splits(uren[k], '|');
+              if (f.size() >= 3) { ok[k] = true; tv[k] = atof(f[2].c_str()); tmin = std::min(tmin, tv[k]); tmax = std::max(tmax, tv[k]); }
+            }
+          }
+          if (tmax - tmin < 4.0f) { float m = (tmax + tmin) / 2.0f; tmin = m - 2.0f; tmax = m + 2.0f; }
+          for (int k = 0; k < 8; k++) {
+            if (ok[k]) {
+              auto f = splits(uren[k], '|');
+              std::string u = f[0] + ":00";
+              const W *w = zoek(f[1]);
+              std::string tt = f[2] + "°";
+              lv_label_set_text(uu[k], u.c_str());
+              lv_label_set_text(ui[k], w ? w->ic : "${w_cloudy}");
+              lv_obj_set_style_text_color(ui[k], lv_color_hex(rb_weer_kleur(rb_weer_soort(f[1]))), 0);
+              lv_label_set_text(ut[k], tt.c_str());
+              lv_obj_set_style_text_color(ut[k], lv_color_hex(rb_temp_kleur(tv[k])), 0);
+              const int h = 20 + (int) lroundf((tv[k] - tmin) / (tmax - tmin) * 120.0f);
+              lv_obj_set_height(ub[k], h);
+              lv_obj_set_y(ub[k], 286 - h);
+              lv_obj_set_style_bg_color(ub[k], lv_color_hex(rb_temp_kleur(tv[k])), 0);
+              lv_obj_remove_flag(ub[k], LV_OBJ_FLAG_HIDDEN);
+              continue;
+            }
+            lv_label_set_text(uu[k], ""); lv_label_set_text(ui[k], ""); lv_label_set_text(ut[k], "");
+            lv_obj_add_flag(ub[k], LV_OBJ_FLAG_HIDDEN);
+          }
+
+          // 5 dagen: 'Dag|toestand|min|max'
+          lv_obj_t *dn[5] = {id(wd_n0), id(wd_n1), id(wd_n2), id(wd_n3), id(wd_n4)};
+          lv_obj_t *di[5] = {id(wd_i0), id(wd_i1), id(wd_i2), id(wd_i3), id(wd_i4)};
+          lv_obj_t *dmax[5] = {id(wd_x0), id(wd_x1), id(wd_x2), id(wd_x3), id(wd_x4)};
+          lv_obj_t *dmin[5] = {id(wd_m0), id(wd_m1), id(wd_m2), id(wd_m3), id(wd_m4)};
+          auto dagen = splits(id(weer_dagen).state, ';');
+          for (int k = 0; k < 5; k++) {
+            if (k < (int) dagen.size()) {
+              auto f = splits(dagen[k], '|');
+              if (f.size() >= 4) {
+                std::string naam = f[0];
+                for (auto &ch : naam) ch = toupper((unsigned char) ch);
+                const W *w = zoek(f[1]);
+                std::string mx = f[3] + "°", mn = f[2] + "°";
+                lv_label_set_text(dn[k], naam.c_str());
+                lv_label_set_text(di[k], w ? w->ic : "${w_cloudy}");
+                lv_obj_set_style_text_color(di[k], lv_color_hex(rb_weer_kleur(rb_weer_soort(f[1]))), 0);
+                lv_label_set_text(dmax[k], mx.c_str());
+                lv_obj_set_style_text_color(dmax[k], lv_color_hex(rb_temp_kleur(atof(f[3].c_str()))), 0);
+                lv_label_set_text(dmin[k], mn.c_str());
+                continue;
+              }
+            }
+            lv_label_set_text(dn[k], ""); lv_label_set_text(di[k], ""); lv_label_set_text(dmax[k], ""); lv_label_set_text(dmin[k], "");
+          }
+
+  # ---- regen komende 2 uur (Buienradar 0..255; mm/u = 10^((v-109)/32)); 24 balkjes van 5 min
+  - id: regen_render
+    then:
+      - lambda: |-
+          std::string s = id(weer_regen).state;
+          int val[24]; std::string tm[24];
+          const int n = rb_regen_lezen(s, val, tm, 24);   // cpp/parsers.h
+          lv_obj_t *klein[24] = {id(wr_b0), id(wr_b1), id(wr_b2), id(wr_b3), id(wr_b4), id(wr_b5), id(wr_b6), id(wr_b7), id(wr_b8), id(wr_b9), id(wr_b10), id(wr_b11), id(wr_b12), id(wr_b13), id(wr_b14), id(wr_b15), id(wr_b16), id(wr_b17), id(wr_b18), id(wr_b19), id(wr_b20), id(wr_b21), id(wr_b22), id(wr_b23)};
+          lv_obj_t *groot[24] = {id(wu_r0), id(wu_r1), id(wu_r2), id(wu_r3), id(wu_r4), id(wu_r5), id(wu_r6), id(wu_r7), id(wu_r8), id(wu_r9), id(wu_r10), id(wu_r11), id(wu_r12), id(wu_r13), id(wu_r14), id(wu_r15), id(wu_r16), id(wu_r17), id(wu_r18), id(wu_r19), id(wu_r20), id(wu_r21), id(wu_r22), id(wu_r23)};
+          for (int k = 0; k < 24; k++) {
+            const int v = k < n ? val[k] : 0;
+            const float f = v <= 0 ? 0.0f : std::max(0.08f, std::min(1.0f, (v - 60) / 100.0f));
+            const uint32_t c = v <= 0 ? 0x2D4157 : (v < 109 ? 0x6F9BD1 : (v < 131 ? 0x4C8DFF : 0xFFB27A));
+            const int hk = v <= 0 ? 2 : (int) (f * 76.0f), hg = v <= 0 ? 3 : (int) (f * 130.0f);
+            lv_obj_set_height(klein[k], hk); lv_obj_set_y(klein[k], 112 - hk);
+            lv_obj_set_height(groot[k], hg); lv_obj_set_y(groot[k], 168 - hg);
+            lv_obj_set_style_bg_color(klein[k], lv_color_hex(c), 0);
+            lv_obj_set_style_bg_color(groot[k], lv_color_hex(c), 0);
+          }
+          lv_obj_t *rt[3] = {id(wr_t0), id(wr_t1), id(wr_t2)};
+          for (int i = 0; i < 3; i++) lv_label_set_text(rt[i], (i * 11) < n ? tm[i * 11].c_str() : "");
+          lv_obj_t *gt[4] = {id(wu_rt0), id(wu_rt1), id(wu_rt2), id(wu_rt3)};
+          for (int i = 0; i < 4; i++) lv_label_set_text(gt[i], (i * 7) < n ? tm[i * 7].c_str() : "");
+          std::string t;
+          if (n == 0) t = "geen regendata";
+          else if (val[0] > 0) {
+            int e = -1; for (int k = 1; k < n; k++) if (val[k] <= 0) { e = k; break; }
+            t = e < 0 ? std::string("regen, houdt aan") : "regen nu, droog om " + tm[e];
+          } else {
+            int b = -1; for (int k = 1; k < n; k++) if (val[k] > 0) { b = k; break; }
+            if (b < 0) t = "droog komende 2 uur";
+            else { char m[40]; snprintf(m, sizeof(m), "regen om %s", tm[b].c_str()); t = m; }
+          }
+          id(regen_tip) = n == 0 ? std::string("") : t;
+          std::string hoog = t;
+          for (auto &ch : hoog) ch = toupper((unsigned char) ch);
+          lv_label_set_text(id(wr_tip), hoog.c_str());
+          lv_label_set_text(id(wu_tip), hoog.c_str());
+      - script.execute: weer_render
+
+  # ---- stroom: P1 + zon -> getal, meter, en de kleur van het rooster
+  - id: str_render
+    then:
+      - lambda: |-
+          float p1 = id(en_v)[0], pv = id(en_v)[1];
+          bool ok = !std::isnan(p1);
+          if (std::isnan(pv) || pv < 0) pv = 0;
+          float zon = 0.0f;
+          if (ok) {
+            if (p1 < 0.0f) zon = 1.0f;                        // we leveren terug: alles van de zon
+            else { float verbruik = p1 + pv; zon = verbruik > 1.0f ? pv / verbruik : 0.0f; }
+            if (zon < 0.0f) zon = 0.0f;
+            if (zon > 1.0f) zon = 1.0f;
+          }
+          id(str_ok) = ok;
+          id(str_zon) = zon;
+          char w[24], r[48], m[24];
+          if (ok) {
+            snprintf(w, sizeof(w), "%d W", (int) lroundf(fabsf(p1)));
+            snprintf(m, sizeof(m), "%s%d W", p1 < 0 ? "-" : "+", (int) lroundf(fabsf(p1)));
+            if (p1 >= 0) snprintf(r, sizeof(r), "van het net"); else snprintf(r, sizeof(r), "terug naar net");
+          } else { snprintf(w, sizeof(w), "-- W"); snprintf(m, sizeof(m), "-- W"); r[0] = 0; }
+          lv_label_set_text(id(rs_stroom), w);
+          lv_obj_set_style_text_color(id(rs_stroom), lv_color_hex(ok && p1 < 0 ? 0x7FD08A : 0xFFB27A), 0);
+          lv_label_set_text(id(th_rij_str), w);
+          lv_label_set_text(id(th_rij_str_naam), r);
+          lv_label_set_text(id(en_meter_w), m);
+          // draaispoelmeter: -3000 (terug) .. +3000 W (net) = -50 .. +50 graden; draaipunt (150,196)
+          {
+            static lv_point_precise_t pt[2];
+            float v = ok ? p1 : 0.0f;
+            if (v < -3000.0f) v = -3000.0f;
+            if (v > 3000.0f) v = 3000.0f;
+            const float h = (v / 3000.0f * 50.0f - 90.0f) * 0.01745329f;
+            pt[0].x = 150; pt[0].y = 196;
+            pt[1].x = (lv_value_precise_t) lroundf(150.0f + cosf(h) * 150.0f);
+            pt[1].y = (lv_value_precise_t) lroundf(196.0f + sinf(h) * 150.0f);
+            lv_line_set_points((lv_obj_t *) id(en_naald), pt, 2);
+          }
+          char zw[16], zp[40];
+          snprintf(zw, sizeof(zw), "%d W", (int) lroundf(pv));
+          lv_label_set_text(id(en_zon_w), zw);
+          if (ok) snprintf(zp, sizeof(zp), "%d%% van het verbruik", (int) lroundf(zon * 100.0f)); else zp[0] = 0;
+          lv_label_set_text(id(en_zon_sub), zp);
+
+  # ---- stroom: vandaag en deze maand
+  - id: en_render
+    mode: restart
+    then:
+      - delay: 250ms
+      - lambda: |-
+          auto fmt = [](float v, const char *f) -> std::string {
+            if (std::isnan(v)) return "-";
+            char b[24]; snprintf(b, sizeof(b), f, v);
+            for (char *p = b; *p; p++) if (*p == '.') *p = ',';
+            return b;
+          };
+          auto zet = [](lv_obj_t *l, const std::string &t) { lv_label_set_text(l, t.c_str()); };
+          zet(id(en_d_tot), fmt(id(en_v)[2], "€ %.2f"));
+          zet(id(en_m_tot), "maand " + fmt(id(en_v)[3], "€ %.2f"));
+          zet(id(en_d_imp), fmt(id(en_v)[10], "%.1f kWh"));
+          zet(id(en_d_exp), "terug " + fmt(id(en_v)[11], "%.1f kWh") + " · zon " + fmt(id(en_v)[8], "%.1f kWh"));
+          zet(id(en_d_gas), fmt(id(en_v)[6], "€ %.2f"));
+          float w = id(en_v)[14];
+          zet(id(en_d_water), "water " + (std::isnan(w) ? std::string("-") : fmt(w * 1000.0f, "%.0f L")) + " · bespaard " + fmt(id(en_v)[9], "€ %.2f"));
+
+lvgl:
+  pages:
+    # ======== 7 · Weer + stroom
+    - id: page_weer
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
+      bg_color: ${c_pagina}
+      bg_opa: COVER
+      text_color: ${c_lcd_tekst}
+      widgets:
+        # ---- toetsenrij: de oranje toets = waar je bent
+        - button:
+            x: 18
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: 'rb_nav("page_thuis");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "THUIS"}
+        - button:
+            x: 133
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: 'rb_nav("page_muziek");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+        - button:
+            x: 248
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_licht
+              - lambda: 'rb_nav("page_licht");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "LICHT"}
+        - button:
+            x: 363
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: 'rb_nav("page_klimaat");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+        - button:
+            x: 478
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_tv
+              - lambda: 'rb_nav("page_tv");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "TV"}
+        - button:
+            x: 593
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyo
+            on_press:
+              - lvgl.page.show: page_weer
+              - lambda: 'rb_nav("page_weer");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 5, text: "WEER"}
+        - obj:
+            x: 18
+            y: 78
+            width: 684
+            height: 316
+            styles: st_pnl
+            widgets:
+              - label: {x: 18, y: 16, text: "WEER · DE SCHOLEKSTER", styles: st_lbl, text_color: 0xD8D3C9}
+              # nu buiten (met puntjes die bij het weer passen)
+              - obj:
+                  id: wr_nu
+                  x: 18
+                  y: 40
+                  width: 230
+                  height: 148
+                  styles: st_lcd
+                  clip_corner: true
+                  widgets:
+                    - obj: {id: wr_lucht, x: 0, y: 0, width: 230, height: 148, clickable: false}
+                    - label: {x: 16, y: 14, text: "NU BUITEN", styles: st_lcdlbl}
+                    - label: {id: wr_ic, x: -14, y: 8, align: TOP_RIGHT, text: "${w_cloudy}", text_font: i34}
+                    - label: {id: wr_temp, x: 14, y: 40, text: "--°", text_font: f_m64}
+                    - label: {id: wr_toestand, x: 16, y: 118, width: 200, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+              # regen komende 2 uur
+              - obj:
+                  x: 262
+                  y: 40
+                  width: 404
+                  height: 148
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 18, y: 14, text: "REGEN · 2 UUR", styles: st_lcdlbl}
+                    - label: {id: wr_tip, x: -18, y: 14, align: TOP_RIGHT, width: 230, text_align: RIGHT, long_mode: DOT, text: "", styles: st_lcdlbl, text_color: 0xFFB27A}
+                    - obj: {id: wr_b0, x: 18, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b1, x: 33, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b2, x: 48, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b3, x: 63, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b4, x: 78, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b5, x: 93, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b6, x: 108, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b7, x: 123, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b8, x: 138, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b9, x: 153, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b10, x: 168, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b11, x: 183, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b12, x: 198, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b13, x: 213, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b14, x: 228, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b15, x: 243, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b16, x: 258, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b17, x: 273, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b18, x: 288, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b19, x: 303, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b20, x: 318, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b21, x: 333, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b22, x: 348, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wr_b23, x: 363, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {x: 18, y: 113, width: 357, height: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - label: {id: wr_t0, x: 18, y: 122, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wr_t1, x: 178, y: 122, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wr_t2, x: 330, y: 122, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+              - obj:
+                  x: 18
+                  y: 200
+                  width: 101
+                  height: 100
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wd_n0, x: 12, y: 12, text: "", styles: st_lcdlbl}
+                    - label: {id: wd_i0, x: -10, y: 8, align: TOP_RIGHT, text: "", text_font: i24}
+                    - label: {id: wd_x0, x: 12, y: 62, text: "", text_font: f_m20}
+                    - label: {id: wd_m0, x: -10, y: 66, align: TOP_RIGHT, text: "", text_font: f_m14, text_color: 0x7F8C99}
+              - obj:
+                  x: 127
+                  y: 200
+                  width: 101
+                  height: 100
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wd_n1, x: 12, y: 12, text: "", styles: st_lcdlbl}
+                    - label: {id: wd_i1, x: -10, y: 8, align: TOP_RIGHT, text: "", text_font: i24}
+                    - label: {id: wd_x1, x: 12, y: 62, text: "", text_font: f_m20}
+                    - label: {id: wd_m1, x: -10, y: 66, align: TOP_RIGHT, text: "", text_font: f_m14, text_color: 0x7F8C99}
+              - obj:
+                  x: 236
+                  y: 200
+                  width: 101
+                  height: 100
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wd_n2, x: 12, y: 12, text: "", styles: st_lcdlbl}
+                    - label: {id: wd_i2, x: -10, y: 8, align: TOP_RIGHT, text: "", text_font: i24}
+                    - label: {id: wd_x2, x: 12, y: 62, text: "", text_font: f_m20}
+                    - label: {id: wd_m2, x: -10, y: 66, align: TOP_RIGHT, text: "", text_font: f_m14, text_color: 0x7F8C99}
+              - obj:
+                  x: 345
+                  y: 200
+                  width: 101
+                  height: 100
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wd_n3, x: 12, y: 12, text: "", styles: st_lcdlbl}
+                    - label: {id: wd_i3, x: -10, y: 8, align: TOP_RIGHT, text: "", text_font: i24}
+                    - label: {id: wd_x3, x: 12, y: 62, text: "", text_font: f_m20}
+                    - label: {id: wd_m3, x: -10, y: 66, align: TOP_RIGHT, text: "", text_font: f_m14, text_color: 0x7F8C99}
+              - obj:
+                  x: 454
+                  y: 200
+                  width: 101
+                  height: 100
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wd_n4, x: 12, y: 12, text: "", styles: st_lcdlbl}
+                    - label: {id: wd_i4, x: -10, y: 8, align: TOP_RIGHT, text: "", text_font: i24}
+                    - label: {id: wd_x4, x: 12, y: 62, text: "", text_font: f_m20}
+                    - label: {id: wd_m4, x: -10, y: 66, align: TOP_RIGHT, text: "", text_font: f_m14, text_color: 0x7F8C99}
+              - button:
+                  x: 563
+                  y: 200
+                  width: 103
+                  height: 100
+                  styles: st_keyd
+                  on_press:
+                    - lvgl.page.show: page_uren
+                    - lambda: 'rb_nav("page_uren");'
+                  widgets:
+                    - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+                    - label: {align: CENTER, y: 4, text: "PER UUR"}
+                    - label: {align: CENTER, y: 26, text: "8 uur", text_font: f_t13, text_letter_space: 0}
+        # ---- stroom
+        - obj:
+            x: 18
+            y: 408
+            width: 684
+            height: 294
+            styles: st_pnl
+            widgets:
+              - label: {x: 18, y: 16, text: "STROOM · NU EN VANDAAG", styles: st_lbl, text_color: 0xD8D3C9}
+              # draaispoelmeter: links terug (groen), rechts van het net
+              - obj:
+                  x: 18
+                  y: 40
+                  width: 300
+                  height: 238
+                  radius: 8
+                  bg_color: "${c_creme}"
+                  bg_opa: COVER
+                  border_width: 4
+                  border_side: BOTTOM
+                  border_color: 0xC9C3B8
+                  clip_corner: true
+                  widgets:
+                    - label: {x: 16, y: 14, text: "TERUG", styles: st_lbl, text_color: 0x3F7A4F}
+                    - label: {x: -16, y: 14, align: TOP_RIGHT, text: "NET", styles: st_lbl, text_color: 0x8F3D0E}
+                    - label: {id: en_meter_w, align: TOP_MID, y: 10, text: "-- W", text_font: f_m20, text_color: 0x1D1D1D}
+                    - line: {points: [[41, 105], [27, 93]], line_width: 3, line_color: 0x3F8F55}
+                    - line: {points: [[43, 89], [37, 83]], line_width: 2, line_color: 0x3F8F55}
+                    - line: {points: [[53, 80], [47, 73]], line_width: 2, line_color: 0x3F8F55}
+                    - line: {points: [[63, 72], [58, 65]], line_width: 2, line_color: 0x3F8F55}
+                    - line: {points: [[75, 65], [70, 57]], line_width: 2, line_color: 0x3F8F55}
+                    - line: {points: [[90, 67], [82, 51]], line_width: 3, line_color: 0x3F8F55}
+                    - line: {points: [[98, 54], [95, 46]], line_width: 2, line_color: 0x3F8F55}
+                    - line: {points: [[111, 50], [109, 41]], line_width: 2, line_color: 0x3F8F55}
+                    - line: {points: [[124, 47], [122, 38]], line_width: 2, line_color: 0x3F8F55}
+                    - line: {points: [[137, 46], [136, 37]], line_width: 2, line_color: 0x3F8F55}
+                    - line: {points: [[150, 54], [150, 36]], line_width: 3, line_color: 0x1D1D1D}
+                    - line: {points: [[163, 46], [164, 37]], line_width: 2, line_color: 0x1D1D1D}
+                    - line: {points: [[176, 47], [178, 38]], line_width: 2, line_color: 0x1D1D1D}
+                    - line: {points: [[189, 50], [191, 41]], line_width: 2, line_color: 0x1D1D1D}
+                    - line: {points: [[202, 54], [205, 46]], line_width: 2, line_color: 0x1D1D1D}
+                    - line: {points: [[210, 67], [218, 51]], line_width: 3, line_color: 0x1D1D1D}
+                    - line: {points: [[226, 65], [230, 57]], line_width: 2, line_color: 0x1D1D1D}
+                    - line: {points: [[237, 72], [242, 65]], line_width: 2, line_color: 0xC4520F}
+                    - line: {points: [[247, 80], [253, 73]], line_width: 2, line_color: 0xC4520F}
+                    - line: {points: [[257, 89], [263, 83]], line_width: 2, line_color: 0xC4520F}
+                    - line: {points: [[259, 105], [273, 93]], line_width: 3, line_color: 0xC4520F}
+                    - label: {x: 22, y: 188, text: "-3 kW", text_font: f_m14, text_color: 0x55514A}
+                    - label: {x: -22, y: 188, align: TOP_RIGHT, text: "+3 kW", text_font: f_m14, text_color: 0x55514A}
+                    - line: {id: en_naald, points: [[150, 196], [150, 46]], line_width: 3, line_color: 0x1D1D1D, line_rounded: true}
+                    - obj: {x: 138, y: 184, width: 24, height: 24, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER, border_width: 2, border_color: 0xC4520F}
+              - obj:
+                  x: 332
+                  y: 40
+                  width: 163
+                  height: 115
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 14, y: 14, text: "ZON NU", styles: st_lcdlbl}
+                    - label: {id: en_zon_w, x: 14, y: 36, width: 140, long_mode: CLIP, text: "-", text_font: f_m28}
+                    - label: {id: en_zon_sub, x: 14, y: 74, width: 140, height: 34, long_mode: WRAP, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+              - obj:
+                  x: 503
+                  y: 40
+                  width: 163
+                  height: 115
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 14, y: 14, text: "KOSTEN VANDAAG", styles: st_lcdlbl}
+                    - label: {id: en_d_tot, x: 14, y: 36, width: 140, long_mode: CLIP, text: "-", text_font: f_m28, text_color: 0xFFB27A}
+                    - label: {id: en_m_tot, x: 14, y: 74, width: 140, height: 34, long_mode: WRAP, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+              - obj:
+                  x: 332
+                  y: 163
+                  width: 163
+                  height: 115
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 14, y: 14, text: "STROOM VANDAAG", styles: st_lcdlbl}
+                    - label: {id: en_d_imp, x: 14, y: 36, width: 140, long_mode: CLIP, text: "-", text_font: f_m28}
+                    - label: {id: en_d_exp, x: 14, y: 74, width: 140, height: 34, long_mode: WRAP, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+              - obj:
+                  x: 503
+                  y: 163
+                  width: 163
+                  height: 115
+                  styles: st_lcd
+                  widgets:
+                    - label: {x: 14, y: 14, text: "GAS VANDAAG", styles: st_lcdlbl}
+                    - label: {id: en_d_gas, x: 14, y: 36, width: 140, long_mode: CLIP, text: "-", text_font: f_m28}
+                    - label: {id: en_d_water, x: 14, y: 74, width: 140, height: 34, long_mode: WRAP, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+
+    # ======== 8 · Per uur: 8 uur vooruit en de regen groot
+    - id: page_uren
+      scrollable: false   # een kleine vingerbeweging mag geen veeg worden
+      bg_color: ${c_pagina}
+      bg_opa: COVER
+      text_color: ${c_lcd_tekst}
+      widgets:
+        # ---- toetsenrij: de oranje toets = waar je bent
+        - button:
+            x: 18
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: 'rb_nav("page_thuis");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "THUIS"}
+        - button:
+            x: 133
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: 'rb_nav("page_muziek");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+        - button:
+            x: 248
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_licht
+              - lambda: 'rb_nav("page_licht");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "LICHT"}
+        - button:
+            x: 363
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: 'rb_nav("page_klimaat");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+        - button:
+            x: 478
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_tv
+              - lambda: 'rb_nav("page_tv");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 5, text: "TV"}
+        - button:
+            x: 593
+            y: 18
+            width: 107
+            height: 46
+            styles: st_keyo
+            on_press:
+              - lvgl.page.show: page_weer
+              - lambda: 'rb_nav("page_weer");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 5, text: "WEER"}
+        - obj:
+            x: 18
+            y: 78
+            width: 684
+            height: 356
+            styles: st_pnl
+            widgets:
+              - label: {x: 18, y: 16, text: "VERWACHTING PER UUR · DE SCHOLEKSTER", styles: st_lbl, text_color: 0xD8D3C9}
+              - obj:
+                  x: 18
+                  y: 40
+                  width: 74
+                  height: 300
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_u0, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_i0, align: TOP_MID, y: 40, text: "", text_font: i34}
+                    - label: {id: wu_t0, align: TOP_MID, y: 88, text: "", text_font: f_m20}
+                    - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
+                    - obj: {id: wu_b0, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
+              - obj:
+                  x: 100
+                  y: 40
+                  width: 74
+                  height: 300
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_u1, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_i1, align: TOP_MID, y: 40, text: "", text_font: i34}
+                    - label: {id: wu_t1, align: TOP_MID, y: 88, text: "", text_font: f_m20}
+                    - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
+                    - obj: {id: wu_b1, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
+              - obj:
+                  x: 182
+                  y: 40
+                  width: 74
+                  height: 300
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_u2, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_i2, align: TOP_MID, y: 40, text: "", text_font: i34}
+                    - label: {id: wu_t2, align: TOP_MID, y: 88, text: "", text_font: f_m20}
+                    - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
+                    - obj: {id: wu_b2, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
+              - obj:
+                  x: 264
+                  y: 40
+                  width: 74
+                  height: 300
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_u3, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_i3, align: TOP_MID, y: 40, text: "", text_font: i34}
+                    - label: {id: wu_t3, align: TOP_MID, y: 88, text: "", text_font: f_m20}
+                    - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
+                    - obj: {id: wu_b3, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
+              - obj:
+                  x: 346
+                  y: 40
+                  width: 74
+                  height: 300
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_u4, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_i4, align: TOP_MID, y: 40, text: "", text_font: i34}
+                    - label: {id: wu_t4, align: TOP_MID, y: 88, text: "", text_font: f_m20}
+                    - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
+                    - obj: {id: wu_b4, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
+              - obj:
+                  x: 428
+                  y: 40
+                  width: 74
+                  height: 300
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_u5, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_i5, align: TOP_MID, y: 40, text: "", text_font: i34}
+                    - label: {id: wu_t5, align: TOP_MID, y: 88, text: "", text_font: f_m20}
+                    - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
+                    - obj: {id: wu_b5, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
+              - obj:
+                  x: 510
+                  y: 40
+                  width: 74
+                  height: 300
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_u6, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_i6, align: TOP_MID, y: 40, text: "", text_font: i34}
+                    - label: {id: wu_t6, align: TOP_MID, y: 88, text: "", text_font: f_m20}
+                    - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
+                    - obj: {id: wu_b6, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
+              - obj:
+                  x: 592
+                  y: 40
+                  width: 74
+                  height: 300
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_u7, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_i7, align: TOP_MID, y: 40, text: "", text_font: i34}
+                    - label: {id: wu_t7, align: TOP_MID, y: 88, text: "", text_font: f_m20}
+                    - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
+                    - obj: {id: wu_b7, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
+        - obj:
+            x: 18
+            y: 448
+            width: 684
+            height: 254
+            styles: st_pnl
+            widgets:
+              - label: {x: 18, y: 16, text: "REGEN · KOMENDE 2 UUR", styles: st_lbl, text_color: 0xD8D3C9}
+              - obj:
+                  x: 18
+                  y: 40
+                  width: 648
+                  height: 198
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: wu_tip, x: 18, y: 14, width: 600, long_mode: DOT, text: "", styles: st_lcdlbl, text_color: 0xFFB27A}
+                    - obj: {id: wu_r0, x: 18, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r1, x: 43, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r2, x: 68, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r3, x: 93, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r4, x: 118, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r5, x: 143, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r6, x: 168, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r7, x: 193, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r8, x: 218, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r9, x: 243, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r10, x: 268, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r11, x: 293, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r12, x: 318, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r13, x: 343, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r14, x: 368, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r15, x: 393, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r16, x: 418, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r17, x: 443, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r18, x: 468, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r19, x: 493, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r20, x: 518, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r21, x: 543, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r22, x: 568, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {id: wu_r23, x: 593, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
+                    - obj: {x: 18, y: 169, width: 596, height: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - label: {id: wu_rt0, x: 18, y: 176, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_rt1, x: 193, y: 176, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_rt2, x: 368, y: 176, text: "", text_font: f_m14, text_color: 0x9FB2C6}
+                    - label: {id: wu_rt3, x: 543, y: 176, text: "", text_font: f_m14, text_color: 0x9FB2C6}

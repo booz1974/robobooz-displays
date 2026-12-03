@@ -1,226 +1,74 @@
 # =====================================================================
-# ROBOBOOZ - deeltjesbol (nieuwe stijl, woonkamer)
+# ROBOBOOZ - retro Braun (woonkamer)
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
-# v0.9.0 — 2026-12-03 — slimmer gekoppeld aan HA, tv-knoppen, weerscherm, instellingen.
-#   HA-sensoren (zie ha/display-test.yaml): het display leest nu 3 sensoren in plaats
-#   van ~60 losse koppelingen. Elk geeft alles in één bericht (attribuut 'display'):
-#   - sensor.display_muziek_woonkamer: HA kiest de speler (wat speelt, anders
-#     gepauzeerd), met titel, artiest, status per speler, volume en de hoes. De
-#     radiohoes zoekt HA nu zelf op via iTunes; bij reclame de Commercial Break-hoes.
-#     Het display zoekt niets meer op en hoeft niet meer 400 ms te wachten.
-#   - sensor.display_lampen_woonkamer: aan/helderheid van woonkamer, keuken,
-#     eettafel + de kleur van de 16 lampen (puntjes in de lampentegel).
-#   - sensor.display_energie: P1, zon, kosten en verbruik (elke 3 s).
-#   TV: aan/uit, app-knoppen en HOME via script.display_teevee in HA. Staat de tv in
-#     diepe stand-by (in HA 'unavailable'), dan wekt HA hem eerst met Wake-on-LAN;
-#     na het aanzetten gaat hij altijd naar HOME (of naar de gekozen app). Eerst
-#     gebeurde er dan niets.
-#   Weer: de 'nu'-kaart krijgt rustige puntjes die bij het weer passen (regen valt
-#     langzaam, sneeuw dwarrelt, zon: warme puntjes draaien langzaam om een zachte
-#     gloed, nacht: twinkelende sterren, wolken en mist drijven, wind waait opzij,
-#     onweer: af en toe een zachte paarse gloed) en een achtergrond in de tint van
-#     het weer. Iconen per uur/dag in de kleur van het weer, temperaturen in een
-#     kleur van koud (blauw) tot warm (oranje); ook het weericoon op Thuis.
-#   Instellingen in HA: 'Bol puntgrootte' (1 = zoals het was, tot 4 = dikke
-#     bolletjes, ook tijdens de overgang) en 'Bol maan grootte' (50-300%: het
-#     maantje en de staart; bij groot draait hij iets krapper zodat hij in beeld blijft).
-# v0.8.1 — 2026-12-03 — Muziek: tik op een spelertegel = de muziek speelt op
-#   díe speler en stopt op de andere (Music Assistant transfer_queue: de
-#   wachtrij gaat mee). Woonkamer totaal = woonkamer + eettafel, woonkamer =
-#   alleen de Yamaha. Speelt hij daar al, dan pauze / verder.
-# v0.8.0 — 2026-12-03 — de deeltjesbol is nu het echte display-test (was
-#   display-test-bol.yaml; het oude dashboard staat in display-test-oud.yaml).
-#   Opgesplitst, verder niets anders gaan doen:
-#   - packages/p4-hardware.yaml: chip, wifi, scherm, touch, backlight, speaker;
-#   - packages/bol/<pagina>.yaml: per scherm de pagina met zijn sensoren,
-#     scripts en plaatjes (bol, thuis, muziek, lampen, sfeer, klimaat, tv,
-#     weer, energie, favorieten);
-#   - cpp/: bol_teken.h (bol + overgang), bol_flush.h (beeldbuffers + snelle
-#     flush), hoes.h (hoes verkleinen), parsers.h (HA, Buienradar, iTunes,
-#     Music Assistant). Alleen .h: zo kan de code de namen uit de yaml gebruiken.
-#   Kleine verandering: geeft iTunes een fout of geen bruikbaar antwoord, dan
-#   staat dat ook in het log ('geen hoes voor ...').
-#   Uit de review: http_request staat in dit bestand (muziek en favorieten
-#   hebben hem allebei nodig); 'niet scrollen' staat nu bij elke pagina zelf
-#   (scrollable: false) in plaats van in een lijst in de C++; de api-sleutel en
-#   het OTA-wachtwoord komen via substitutions (api_key, ota_wachtwoord), zodat
-#   packages/p4-hardware.yaml ook voor een tweede P4-display kan dienen.
-# v0.7.4 — 2026-12-03 — tv-tegel op Thuis: staat de tv aan, dan het icoon van de
-#   app die speelt (Netflix, YouTube, Spotify) of het woordmerk in de kleur van
-#   de app (NLZIET, PRIME, DISNEY+, KPN, HBO MAX, VIDEOLAND), tegel in de
-#   achtergrondkleur van de app; onbekende app = tv-met-play-icoon.
-# v0.7.3 — 2026-12-03 — Muziek: tik op een speler (woonkamer totaal, eettafel,
-#   woonkamer) = die speler spelen / pauzeren (was: speler kiezen); het scherm
-#   toont automatisch wat er speelt.
-#   Favorieten: twee kolommen (links radio, rechts playlists,
-#   elk apart scrollen), rijen met hoes links en naam rechts; tikken speelt
-#   altijd af op 'woonkamer' (media_player.yamaha_living_2), nog een keer =
-#   pauze/verder op die speler; onderaan een volumeschuif voor wat er speelt.
-# v0.7.2 — 2026-12-03 — bouwfout: lv_image_cache_drop bestaat niet in de
-#   LVGL-headers van ESPHome; niet nodig (beeldcache staat uit), nu eerst de
-#   bron loskoppelen en dan de nieuwe hoes zetten ((const void *) nullptr:
-#   anders weet de compiler niet welke lv_image_set_src bedoeld is).
-# v0.7.1 — 2026-12-03 — reparaties uit de test:
-#   - beeldbuffers uitgelijnd op 64 bytes (de schermdriver kan anders blijven
-#     wachten als een kopie mislukt: hangen, watchdog, OTA-rollback);
-#   - lukt het reserveren van de buffers niet, dan gaat een tik gewoon naar de
-#     pagina (zonder animatie) in plaats van niets te doen;
-#   - tikken tijdens een overgang tellen niet meer (geen onzichtbare knoppen);
-#   - radiohoes bleef soms hangen na een nummerwissel (zoekvraag geweigerd):
-#     nu in een wachtrij;
-#   - niet meer bij elke tik het hele scherm opnieuw tekenen (geen zwarte flits
-#     over de bol);
-#   - tv 'aan' ook bij playing/paused (was binary_sensor); HOME pas na 4 s;
-#   - onbekend weer toont '--'; 0 W van het net is niet meer '100% zon';
-#     tekst 'van de zon' niet meer afgekapt.
-# v0.7.0 — 2026-12-03 — favorieten en verbeteringen uit de review.
-#   Muziek: knop 'favorieten' -> tegels met alle favoriete radiozenders en
-#     playlists uit Music Assistant (meest gespeeld eerst, max 60, scrollen),
-#     met hoes. Tik = afspelen op de speler van het muziekscherm (playlist in
-#     willekeurige volgorde), gekozen tegel krijgt een witte rand; nog een
-#     keer tikken = pauze / verder. Hoesjes worden alleen geladen als het
-#     favorietenscherm open is. Lijst na het opstarten en elk half uur.
-#   Hoes: nog maar één download (396 px); Thuis (300) en de bol (72) worden
-#     daar zelf uit verkleind. Eerst 400 ms wachten tot titel, plaatje en
-#     status allemaal binnen zijn; bij een mislukte download nog 2 pogingen.
-#   OTA-wachtwoord (secrets: ota_password_display_test); min_version 2026.11.0.
-#   Minder vaak opnieuw tekenen: lampen en energie wachten 250 ms, P1 hooguit
-#     elke 3 s; puntjes-animaties 10x per seconde; bol rekent niet als het
-#     scherm uit of gepauzeerd is.
-# v0.6.8 — 2026-12-03 — hoes bij radio en reclame (zoals op de andere displays):
-#   radio (media_content_id met 'radio' of TuneIn-logo) zoekt per nummer de
-#   hoes op via iTunes (onthoudt 12 nummers; zolang hij zoekt blijft de vorige
-#   hoes staan; niets gevonden = zenderlogo). Titel/artiest met 'advert',
-#   'commercial' of 'reclame' = eigen Commercial Break-hoes uit
-#   /config/www/robobooz/. Geldt voor Thuis, Muziek en de strook bij de bol.
-#   Fix: 'None'/'unknown' van HA weer weggefilterd (was in v0.6.0 weggevallen).
-# v0.6.7 — 2026-12-03 — Sfeer: vegen in een tegel = feller (rechts) of dimmer
-#   (links), 300 px = uit tot vol; balk en 'licht 65%' tijdens het vegen, bij
-#   loslaten naar de lampen van die tegel (zoals op het oude display). Tikken
-#   start de scène. Random kleuren en alles uit: alleen tikken.
-#   Bolscherm: 'KOSTEN VANDAAG' als eigen kolom naast STROOM NU (zelfde opbouw).
-# v0.6.6 — 2026-12-03 — lampentegel op Thuis: 40 puntjes in de kleuren van de
-#   lampen die aan zijn (kleur per lamp, 16 lampen; helderheid van de groep),
-#   vrij verspreid met twee groepjes en een paar grote accenten, twee vage
-#   cirkels als gloed; ze ademen en schuiven langzaam (alleen op Thuis).
-#   Alles uit: een paar grijze puntjes. Icoon en gele achtergrond weg;
-#   kort tikken = aan/uit, vasthouden = Lampen (zoals het was).
-# v0.6.5 — 2026-12-03 — bolscherm: naast het wattage van STROOM NU de kosten
-#   van vandaag (sensor.energiekosten_vandaag), bv. '€ 3,29 kosten vandaag'.
-# v0.6.4 — 2026-12-03 — bolscherm: tik op de stroom (linksboven) = direct naar
-#   Energie (ook de legenda linksonder), op de thermostaat (rechtsboven) = direct naar Klimaat, op de
-#   muziek (rechtsonder) = Muziek, elders = Thuis.
-#   Energie (nieuw): nu zon -> huis <- net (W), vandaag (kosten, stroom, gas,
-#   zon opgewekt / bespaard), deze maand, verbruik vandaag (net, terug,
-#   water). Stroomkaart op Thuis gaat er ook heen.
-#   Maantje groter (straal 5) met altijd een staart van puntjes in zijn
-#   kleur (12 puntjes; bij stoken 17 en sneller).
-#   Draaisnelheid van de bol volgt de buitentemperatuur: -5° of kouder = 1%,
-#   30° of warmer = 100% van 'Bol draaisnelheid' (nu max 120, standaard 40).
-# v0.6.3 — 2026-12-03 — Sfeer: dezelfde 8 tegels met foto's als het oude
-#   woonkamer-display (woonkamer = Hue-scène dynamisch + keuken totaal,
-#   wk + eettafel, oranje = alle lampen oranje, tafel, concentreren, keuken
-#   ontspannen, random kleuren, alles uit). Foto's 324x123 (display/oranje.jpg
-#   uit /config/esphome/display/, de rest van Unsplash bij het bouwen).
-#   De zes extra scènes zonder foto zijn weg.
-# v0.6.2 — 2026-12-03 — terugknop en navigatie betrouwbaarder: schermen openen
-#   bij aanraken (on_press) in plaats van bij loslaten (een kleine beweging
-#   maakte van een tik een veeg en dan gebeurde er niets); terugknop groter
-#   (184x72, ook net ernaast raak) met groter icoon en tekst; pagina's niet
-#   scrollbaar. Lampentegel blijft: kort = aan/uit, vasthouden = Lampen.
-# v0.6.1 — 2026-12-03 — thermostaat op het bolscherm: rechtsboven 'BINNEN'
-#   met de temperatuur en 'doel 16,0° · stookt' (kleurt zacht mee), en een
-#   maantje in een schuine baan om de bol: rood met staartje = stookt (draait
-#   sneller), blauw = aan maar stookt niet, grijs = uit (kruipt); achter de
-#   bol vaag. Meetregel (als hij aan staat) nu bovenin het midden.
-# v0.6.0 — 2026-12-03 — speaker, afval, stroom, weer, zonwering en een
-#   nieuwe indeling van Thuis met grotere knoppen.
-#   Speaker van het bord terug (ES8311 + NS4150B, Sendspin-speler voor
-#     Music Assistant, aankondigingen; uit display-test v0.4.4).
-#   Bol kleurt mee met de stroom: oranje = van het net, groen = zon /
-#     teruglevering (aandeel zon = zon / (P1 + zon); bij terugleveren alles
-#     groen). Bovenin 'STROOM NU' met watt en richting, legenda linksonder.
-#     Schakelaar 'Bol kleurt mee met stroom' (uit = wit).
-#   Thuis: hoes 300 px + volume; tegels lampen (tik = aan/uit, vasthouden =
-#     Lampen), tv, thermostaat (bewegende puntjes: rood stookt, blauw aan
-#     maar stookt niet, grijs uit) en weer; afvalrooster linksonder (papier,
-#     gft, pmd/rest; vandaag/morgen vet); grote kaarten rechtsonder: stroom,
-#     zonwering, sfeer, lampen; klok (tik = bol).
-#   Weer (nieuw): nu, regen komende 2 uur (12 balkjes van 10 min), per uur
-#     (8 uur) en 5 dagen (input_text.weer_uren_display / _dagen_display).
-#   Klimaat: puntjes in plaats van de vlam; zonwering eettafel met stand,
-#     batterij en omhoog / stop / omlaag.
-#   Fix: terug naar Thuis vanaf Muziek lukte niet: dezelfde aanraking telde
-#     na de paginawissel ook op Thuis (daar zit de hoes = weer naar Muziek).
-#     Nu wordt de aanraking na elke paginawissel genegeerd tot loslaten
-#     (log 'nav'); terugknop groter.
-#   Fix: dubbel icoon (wolk = bewolkt, F0590) uit de iconenlijst.
-#   Fix: LVGL-tekenen aan/uit is een teller; nu precies aan of uit, zodat
-#     LVGL tijdens een overgang echt niets over de animatie heen tekent.
-# v0.5.0 — 2026-12-03 — de schermen: alles voor de WOONKAMER.
-#   Bol in rust: speelt er muziek in de woonkamer, dan rechtsonder een
-#     kleine hoes + titel + artiest (tik daar = uiteenspatten naar Muziek).
-#   Thuis (opbouw mockup): grote hoes van wat er speelt (tik = Muziek),
-#     volumeschuif, ronde knoppen LAMPEN (aan/uit) en TV (tik = TV),
-#     thermostaatkaart (tik = Klimaat), grote klok (tik = terug naar de
-#     bol), rijen sfeer / lampen / tv (tik = scherm) en buiten (weer).
-#   Muziek: hoes, vorige / play-pauze / volgende, volume, keuze speler
-#     (woonkamer totaal, eettafel, woonkamer; standaard automatisch = wat
-#     speelt), titel en artiest.
-#   Lampen: woonkamer, keuken, eettafel: tik = aan/uit, schuif = helderheid,
-#     knop 'alles aan/uit'.
-#   Sfeer: tegels (zie v0.6.3).
-#   Klimaat: binnentemperatuur, doel - / + (0,5°, na 1 s verstuurd),
-#     verwarming aan/uit, eco aan/uit.
-#   TV: tik op het scherm = aan/uit, apps NLZIET / NETFLIX / PRIME /
-#     DISNEY+ / SPOTIFY, HOME.
-#   Elke pagina: na 'Bol terug na' seconden (nu standaard 30) terug naar de bol.
-#   Iconen: Material Design Icons 7.4.47. Meetregel standaard uit.
-# v0.4.1 — 2026-12-03 — duur van de overgang instelbaar ('Bol overgang', 2 s).
-# v0.4.0 — 2026-12-03 — aanraken: bol spat uiteen, Thuis schuift erin;
-#   eigen opvang van een LVGL-pagina via de flush-functie (~110 ms);
-#   overgang 21-23 fps (heel scherm per beeld).
-# v0.3.0 — 2026-12-03 — directe tekenroute buiten LVGL om: 62 fps.
-# v0.2.0 — 2026-12-03 — snelle doorgifte LVGL (16-bit) -> paneel (24-bit).
-# v0.1.0 — 2026-12-03 — eerste proef: bol op een LVGL-canvas (141 ms).
+# v1.0.0 — 2026-12-03 — nieuw uiterlijk: retro Braun (zoals een oude Braun-versterker:
+#   antraciet panelen, crème toetsen met een ledje, blauwe LCD-vensters, oranje knoppen).
+#   Rustscherm: luidsprekerrooster (was de deeltjesbol). ~580 gaatjes in een ronde plaat;
+#     er loopt langzaam een spiraalgolf doorheen: een gaatje licht oranje op (groen = dat
+#     deel van de stroom komt van de zon), zwelt even op en dooft uit. Het knopje in het
+#     midden ademt mee. Speelt er muziek, dan gaat de golf sneller. Tik = de gaatjes spatten
+#     uiteen en de pagina schuift erin (zoals bij de bol). Onderin een LCD-strook: klok,
+#     datum, binnen, buiten, stroom en wat er speelt.
+#     Tik op binnen = Klimaat, op stroom = Weer & stroom, op de muziekregel = Muziek.
+#   Bovenin elke pagina een rij van 6 toetsen: THUIS · MUZIEK · LICHT · KLIMAAT · TV · WEER
+#     (de oranje toets = waar je bent). Samengevoegd: Lampen + Sfeer = LICHT,
+#     Weer + Energie = WEER; zonwering staat bij KLIMAAT.
+#   Thuis: wat speelt (hoes, tik = Muziek), LCD met klok (tik = rustscherm), datum,
+#     binnen/buiten en het weer; snelkeuze LAMPEN (kort = alles aan/uit, vasthouden =
+#     Licht; 16 puntjes in de kleuren van de lampen), SFEER, TV, ZONWERING, STROOM;
+#     afvalrooster en een thermostaatknop (tik = Klimaat).
+#   Muziek: hoes, vorige / pauze / volgende, FAVORIETEN, oranje volumeknop (draaien,
+#     of - / +) en de spelers (tik = muziek gaat daarheen, nog eens = pauze).
+#   Favorieten (nieuw ontwerp): twee kolommen (radio, playlists) met crème rijen,
+#     gekozen = oranje; onderin volume.
+#   Licht: drie schuiven (woonkamer, keuken, eettafel) met LCD en aan/uit-toets,
+#     16 lamp-ledjes, ALLES AAN/UIT, en 8 sfeertoetsen (tik = scène, vegen = feller /
+#     dimmer, zoals de sfeertegels).
+#   Klimaat: LCD met doeltemperatuur, binnen, stand en buiten; oranje draaiknop en - / +
+#     (stappen van 0,5°, na 1 s verstuurd); AAN / UIT / ECO; zonwering eettafel.
+#   TV: LCD met de app die speelt, afstandsbediening met aan/uit en HOME, app-toetsen
+#     NETFLIX, NLZIET, PRIME, DISNEY+, SPOTIFY en (nieuw) YOUTUBE.
+#   Weer: nu (met de rustige weer-puntjes), regen komende 2 uur, 5 dagen, toets PER UUR;
+#     stroom: draaispoelmeter (terug <-> net), zon nu, kosten, stroom, gas en water vandaag.
+#   Per uur (nieuw scherm): 8 uur vooruit met tijd, icoon, temperatuur en een
+#     temperatuurlijn; daaronder de regen komende 2 uur groot.
+#   In HA: 'Rooster golf' (s, tijd van één golf), 'Rooster gaatjes' (grootte),
+#     'Rooster kleurt mee met stroom', 'Rooster overgang' (s), 'Rooster terug na' (s),
+#     'Rooster meetwaarden tonen', sensoren 'Rooster fps / tekentijd / schermtijd'.
+#     (De oude instellingen van de bol vervallen; HA toont ze als 'niet beschikbaar' en
+#     je kunt ze daar verwijderen.)
+#   Weg: de sfeerfoto's (sfeertoetsen hebben nu een kleurstreep), het maantje.
+#   De deeltjesbol (v0.9.0) is bewaard als display-test-bol.yaml; zijn geschiedenis
+#   staat daar in de kop.
 #
-# Opbouw: dit bestand bevat alleen de kern (naam, opstarten, substitutions,
-#   klok, letters, LVGL-thema); de rest komt uit packages/ en cpp/. Zet die
-#   twee mappen (en display/) naast deze yaml in /config/esphome/.
-# Terug naar het oude dashboard = display-test-oud.yaml (v0.4.5) installeren
-#   (zelfde apparaatnaam en sleutel).
+# Opbouw: dit bestand bevat alleen de kern (naam, opstarten, substitutions, klok,
+#   letters, LVGL-thema en stijlen); de rest komt uit packages/ en cpp/:
+#   packages/p4-hardware.yaml, packages/braun/<scherm>.yaml,
+#   cpp/rooster_teken.h (rooster + overgang), cpp/bol_flush.h (beeldbuffers + snelle
+#   flush), cpp/braun.h (toetsen, navigatie, hoes), cpp/parsers.h (HA, Buienradar, MA).
+#   Zet packages/, cpp/ (en display/) naast deze yaml in /config/esphome/.
 #
 # Hoe het tekent:
-#   - Bol in rust: eigen 24-bit blok (474x474) rond de bol, in één keer naar
-#     het scherm (alleen de puntjes van het vorige beeld wissen).
-#   - Overgang: opgevangen LVGL-pagina (verschoven) + puntjes + ring, heel
-#     scherm in één keer. LVGL tekent dan even niets (invalidatie uit).
+#   - Rooster in rust: eigen 24-bit blok (508x508) rond het rooster, in één keer naar het
+#     scherm. De vaste achtergrond (plaat, ring) wordt één keer berekend.
+#   - Overgang: opgevangen LVGL-pagina (verschoven) + gaatjes, heel scherm in één keer.
 #   - LVGL-pagina's: 16-bit, eigen snelle omzetting naar 24-bit.
-#   PSRAM: 3 x ~1,5 MB (omzet, opvang, overgang) + 0,7 MB bol + hoesjes.
 #
-# In HA (ESPHome -> display-test): 'Bol aantal deeltjes', 'Bol puntgrootte',
-#   'Bol maan grootte', 'Bol draaisnelheid',
-#   'Bol overgang' (s), 'Bol terug na' (s), 'Bol meetwaarden tonen',
-#   sensoren 'Bol fps', 'Bol tekentijd', 'Bol schermtijd'.
 # Vereist in HA: ESPHome-integratie -> display-test -> Configureren ->
 #   "Sta het apparaat toe Home Assistant-acties uit te voeren" AAN.
-# Gebruikt in HA: sensor.display_muziek_woonkamer, sensor.display_lampen_woonkamer,
-#   sensor.display_energie, script.display_teevee (alle vier: zie ha/display-test.yaml),
-#   media_player.woonkamer_totaal, media_player.eettafel, media_player.yamaha_living_2
-#   (bediening), light.woonkamer, light.keuken, light.eettafel (bediening),
-#   climate.living_room, media_player.bravia_tl2, weather.de_scholekster,
-#   script.lampen_random_kleuren, scene.woonkamer_* / scene.keuken_* (zie Sfeer),
-#   sensor.afvalinfo_home_papier / _gft / _pbd / _restafval,
+# Gebruikt in HA (ongewijzigd): sensor.display_muziek_woonkamer, sensor.display_lampen_woonkamer,
+#   sensor.display_energie, script.display_teevee (zie ha/display-test.yaml),
+#   media_player.woonkamer_totaal, media_player.eettafel, media_player.yamaha_living_2,
+#   light.woonkamer, light.keuken, light.eettafel, climate.living_room,
+#   media_player.bravia_tl2, weather.de_scholekster, script.lampen_random_kleuren,
+#   scene.woonkamer_* / scene.keuken_*, sensor.afvalinfo_home_papier / _gft / _pbd / _restafval,
 #   cover.eettafel_zonwering_eettafel (+ _batterij, _opladen),
 #   input_text.weer_uren_display, input_text.weer_dagen_display,
-#   sensor.neerslag_buienradar_regen_data,
-#   /config/www/robobooz/commercial_break_300x300bb.jpg (uit www/robobooz/).
+#   sensor.neerslag_buienradar_regen_data.
 # Speaker: in HA script.intercom_zend / intercom_bel kennen ontvanger 'test'.
-# Hardware: overgenomen uit display-test-oud.yaml (v0.4.4) (JD9365DA-paneel
-#   CUSTOM 24-bit, GT911 touch, backlight GPIO33 + PWM GPIO26,
-#   wifi via ESP32-C6, P4 rev3.2; geluid ES8311 + NS4150B).
+# Hardware: zie packages/p4-hardware.yaml (JD9365DA 24-bit, GT911, ES8311 + NS4150B).
 # secrets.yaml: wifi_ssid, wifi_password, api_key_display_test, ota_password_display_test,
 #   ha_url, ma_url, ma_api_token.
 # =====================================================================
@@ -232,9 +80,9 @@ esphome:
   # de grote C++-stukken staan in eigen bestanden (map cpp/ naast deze yaml)
   includes:
     - cpp/parsers.h
-    - cpp/hoes.h
+    - cpp/braun.h
     - cpp/bol_flush.h
-    - cpp/bol_teken.h
+    - cpp/rooster_teken.h
   on_boot:
     - priority: -200
       then:
@@ -247,19 +95,17 @@ esphome:
             rb_bol_buffers_en_flush();   // cpp/bol_flush.h
 
 # ---------------------------------------------------------------- onderdelen
-# Volgorde telt: de pagina's komen in deze volgorde in LVGL (de bol eerst).
+# Volgorde telt: de pagina's komen in deze volgorde in LVGL (het rustscherm eerst).
 packages:
   hardware: !include packages/p4-hardware.yaml
-  bol: !include packages/bol/bol.yaml
-  thuis: !include packages/bol/thuis.yaml
-  muziek: !include packages/bol/muziek.yaml
-  lampen: !include packages/bol/lampen.yaml
-  sfeer: !include packages/bol/sfeer.yaml
-  klimaat: !include packages/bol/klimaat.yaml
-  tv: !include packages/bol/tv.yaml
-  weer: !include packages/bol/weer.yaml
-  energie: !include packages/bol/energie.yaml
-  favorieten: !include packages/bol/favorieten.yaml
+  rust: !include packages/braun/rust.yaml
+  thuis: !include packages/braun/thuis.yaml
+  muziek: !include packages/braun/muziek.yaml
+  favorieten: !include packages/braun/favorieten.yaml
+  licht: !include packages/braun/licht.yaml
+  klimaat: !include packages/braun/klimaat.yaml
+  tv: !include packages/braun/tv.yaml
+  weer: !include packages/braun/weer.yaml
 
 substitutions:
   ha_url: !secret ha_url   # bv. "http://192.168.1.100:8123" (voor hoesjes via de HA-proxy)
@@ -270,37 +116,19 @@ substitutions:
   ota_wachtwoord: !secret ota_password_display_test
   # Material Design Icons v7.4.47 (codes gecontroleerd in de css van die versie)
   i_lamp: "\U000F1253"       # lightbulb-group
-  i_lamp_uit: "\U000F12CD"   # lightbulb-group-off
-  i_tv: "\U000F0502"         # television
   i_power: "\U000F0425"      # power
-  i_vuur: "\U000F0238"       # fire
   i_play: "\U000F040A"
   i_pauze: "\U000F03E4"
   i_volgende: "\U000F04AD"
   i_vorige: "\U000F04AE"
   i_home: "\U000F02DC"
-  i_terug: "\U000F0141"      # chevron-left
-  i_verder: "\U000F0142"     # chevron-right
   i_plus: "\U000F0415"
   i_min: "\U000F0374"
-  i_palet: "\U000F03D8"
   i_noot: "\U000F0387"       # music-note
-  i_blad: "\U000F032A"       # leaf (eco)
-  i_dobbel: "\U000F076E"     # dice-multiple (random kleuren)
-  i_wolk: "\U000F0590"       # weather-cloudy
-  i_volume: "\U000F057E"     # volume-high
-  i_thermo: "\U000F050F"     # thermometer
-  i_flash: "\U000F0241"      # flash (stroom)
   i_omhoog: "\U000F0143"     # chevron-up
   i_omlaag: "\U000F0140"     # chevron-down
   i_stop: "\U000F04DB"
-  i_zonwering: "\U000F00AC"  # blinds
-  i_batterij: "\U000F0079"
   i_ster: "\U000F04CE"       # star (favorieten)
-  i_netflix: "\U000F0746"
-  i_youtube: "\U000F05C3"
-  i_spotify: "\U000F04C7"
-  i_tvplay: "\U000F0ECF"     # television-play (tv aan, app onbekend)
   w_sunny: "\U000F0599"
   w_cloudy: "\U000F0590"
   w_partly: "\U000F0595"
@@ -316,6 +144,15 @@ substitutions:
   w_windy: "\U000F059D"
   w_hail: "\U000F0592"
   mdi_font: "https://github.com/Templarian/MaterialDesign-Webfont/raw/v7.4.47/fonts/materialdesignicons-webfont.ttf"
+  # kleuren (retro Braun)
+  c_pagina: "0x26282A"
+  c_paneel: "0x1F2123"
+  c_lcd: "0x1C2B3B"
+  c_lcd_tekst: "0xEAE4D6"
+  c_lcd_lbl: "0x9FB2C6"
+  c_lbl: "0xA9A59C"
+  c_creme: "0xEBE7DF"
+  c_oranje: "0xF26A1B"
 
 # hoesjes (muziek) en favorieten (Music Assistant) halen dingen op
 http_request:
@@ -329,82 +166,69 @@ time:
     id: system_time
 
 # ---------------------------------------------------------------- letters
+# Inter (tekst, toetsen, labels) en Share Tech Mono (de cijfers in de LCD-vensters); bpp 4 = zachte randen
 font:
-  - file: "gfonts://JetBrains Mono"
-    id: f_tijd
-    size: 45
-    glyphs: "0123456789:-"
-  - file: "gfonts://JetBrains Mono"
-    id: f_klein
-    size: 18
+  - file: {type: gfonts, family: Inter, weight: 600}
+    id: f_lbl            # kleine labels in hoofdletters
+    size: 11
     glyphsets: [GF_Latin_Core]
-  - file: "gfonts://JetBrains Mono"
-    id: f_s13
-    size: 13
-    glyphsets: [GF_Latin_Core]
-  - file:
-      type: gfonts
-      family: JetBrains Mono
-      weight: 700
-    id: f_s13b
-    size: 13
-    glyphsets: [GF_Latin_Core]
-  - file: "gfonts://JetBrains Mono"
-    id: f_s14
-    size: 14
-    glyphsets: [GF_Latin_Core]
-  - file:
-      type: gfonts
-      family: JetBrains Mono
-      weight: 500
-    id: f_s18m
-    size: 18
-    glyphsets: [GF_Latin_Core]
-  - file:
-      type: gfonts
-      family: JetBrains Mono
-      weight: 500
-    id: f_s24m
-    size: 24
-    glyphsets: [GF_Latin_Core]
-  - file:
-      type: gfonts
-      family: JetBrains Mono
-      weight: 500
-    id: f_groot
-    size: 84
-    glyphs: "0123456789:-,°"
-  - file:
-      type: gfonts
-      family: JetBrains Mono
-      weight: 500
-    id: f_weer
-    size: 52
-    glyphs: "0123456789-,°"
-  - file: "gfonts://JetBrains Mono"
-    id: f_s30
-    size: 30
-    glyphs: "0123456789 W-,°€"
-  - file:
-      type: gfonts
-      family: JetBrains Mono
-      weight: 700
-    id: f_badge
+  - file: {type: gfonts, family: Inter, weight: 700}
+    id: f_key            # tekst op de toetsen
     size: 12
-    glyphs: "PGR"
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Inter, weight: 500}
+    id: f_t13
+    size: 13
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Inter, weight: 500}
+    id: f_t15
+    size: 15
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: {type: gfonts, family: Inter, weight: 700}
+    id: f_t22
+    size: 22
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Share Tech Mono"
+    id: f_m14
+    size: 14
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Share Tech Mono"
+    id: f_m20
+    size: 20
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Share Tech Mono"
+    id: f_m28
+    size: 28
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Share Tech Mono"
+    id: f_m54
+    size: 54
+    bpp: 4
+    glyphsets: [GF_Latin_Core]
+  - file: "gfonts://Share Tech Mono"
+    id: f_m64
+    size: 64
+    bpp: 4
+    glyphs: "0123456789:-,°"
+  - file: "gfonts://Share Tech Mono"
+    id: f_m96
+    size: 96
+    bpp: 4
+    glyphs: "0123456789-,"
   - file: "${mdi_font}"
     id: i24
     size: 24
     bpp: 4
-    glyphs: &iconen ["${i_lamp}", "${i_lamp_uit}", "${i_tv}", "${i_power}", "${i_vuur}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_terug}", "${i_verder}", "${i_plus}", "${i_min}", "${i_palet}", "${i_noot}", "${i_blad}", "${i_dobbel}", "${i_wolk}", "${i_volume}", "${i_thermo}", "${i_flash}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_zonwering}", "${i_batterij}", "${w_sunny}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}", "${i_ster}", "${i_netflix}", "${i_youtube}", "${i_spotify}", "${i_tvplay}"]
+    glyphs: &iconen ["${i_lamp}", "${i_power}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_plus}", "${i_min}", "${i_noot}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_ster}", "${w_sunny}", "${w_cloudy}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
   - file: "${mdi_font}"
     id: i34
     size: 34
-    bpp: 4
-    glyphs: *iconen
-  - file: "${mdi_font}"
-    id: i48
-    size: 48
     bpp: 4
     glyphs: *iconen
 
@@ -424,23 +248,79 @@ lvgl:
       pad_all: 0
       bg_opa: TRANSP
       radius: 0
+    # (tekstkleur staat per pagina: labels erven hem, en in een toets de kleur van de toets)
+    # standaardtoets: crème met een donkerdere onderrand; ingedrukt iets donkerder
     button:
-      bg_color: 0x141416
+      bg_color: ${c_creme}
       bg_opa: COVER
-      radius: 22
+      radius: 6
       shadow_width: 0
-      border_width: 0
+      border_width: 3
+      border_side: BOTTOM
+      border_color: 0xC9C3B8
+      text_color: 0x232323
+      text_font: f_key
+      text_letter_space: 2
       pad_all: 0
       pressed:
-        bg_color: 0x2A2A2E
+        bg_opa: 72%
     slider:
-      bg_color: 0x2A2A2E
+      bg_color: 0x121314
       bg_opa: COVER
-      radius: 2
+      radius: 3
       indicator:
-        bg_color: 0xEDEDED
-        radius: 2
+        bg_color: ${c_oranje}
+        radius: 3
       knob:
-        bg_color: 0xEDEDED
-        radius: 600
+        bg_color: ${c_creme}
+        radius: 4
+        border_width: 3
+        border_side: BOTTOM
+        border_color: 0xC9C3B8
+    arc:
+      arc_color: 0x4A4D51
+      arc_width: 6
+      arc_rounded: false
+      indicator:
+        arc_color: ${c_oranje}
+        arc_width: 6
+        arc_rounded: false
+      knob:
+        bg_opa: TRANSP
         pad_all: 6
+  style_definitions:
+    - id: st_keyd          # donkere toets (navigatie, - / +)
+      bg_color: 0x3B3D40
+      border_color: 0x2B2D2F
+      text_color: 0xE9E4DA
+    - id: st_keyo          # oranje toets (gekozen, belangrijkste knop)
+      bg_color: ${c_oranje}
+      border_color: 0xC4520F
+      text_color: 0x1A1A1A
+    - id: st_pnl           # paneel
+      bg_color: ${c_paneel}
+      bg_opa: COVER
+      radius: 10
+      border_width: 1
+      border_color: 0x151617
+    - id: st_lcd           # LCD-venster
+      bg_color: ${c_lcd}
+      bg_opa: COVER
+      radius: 6
+      border_width: 2
+      border_side: TOP
+      border_color: 0x111C27
+    - id: st_led           # ledje in een toets (18x3)
+      width: 18
+      height: 3
+      radius: 2
+      bg_color: 0xB9B3A7
+      bg_opa: COVER
+    - id: st_lbl           # klein label in hoofdletters op een paneel
+      text_font: f_lbl
+      text_letter_space: 2
+      text_color: ${c_lbl}
+    - id: st_lcdlbl        # klein label in een LCD-venster
+      text_font: f_lbl
+      text_letter_space: 2
+      text_color: ${c_lcd_lbl}
