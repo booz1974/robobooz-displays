@@ -44,6 +44,11 @@ script:
             if (re < pb) { naam = "RESTAFVAL"; d = re; } else { naam = "PMD"; }
           } else if (std::isnan(pb)) { naam = "RESTAFVAL"; d = re; }
           lv_label_set_text(id(th_af2_naam), naam);
+          // bakjes: oranje = PMD, grijs = restafval; samen = allebei
+          const bool pmd = strcmp(naam, "RESTAFVAL") != 0, rest = strcmp(naam, "PMD") != 0;
+          lv_obj_t *b1 = id(th_af2_ic), *b2 = id(th_af2_ic2);
+          lv_obj_set_style_text_color(b1, lv_color_hex(pmd ? 0xF2892B : 0xA9B0B8), 0);
+          if (pmd && rest) lv_obj_remove_flag(b2, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(b2, LV_OBJ_FLAG_HIDDEN);
           zet(id(th_af2), d);
 
 interval:
@@ -363,6 +368,7 @@ lvgl:
                   styles: st_lcd
                   widgets:
                     - label: {x: 14, y: 14, text: "PAPIER", styles: st_lcdlbl}
+                    - label: {x: 12, y: 46, text: "${i_bak}", text_font: i34, text_color: 0x4F8FF0}   # blauwe bak
                     - label: {id: th_af0, x: 14, y: 98, width: 120, long_mode: DOT, text: "-", text_font: f_m20}
               - obj:
                   x: 166
@@ -372,6 +378,7 @@ lvgl:
                   styles: st_lcd
                   widgets:
                     - label: {x: 14, y: 14, text: "GFT", styles: st_lcdlbl}
+                    - label: {x: 12, y: 46, text: "${i_bak}", text_font: i34, text_color: 0x3DBE6A}   # groene bak
                     - label: {id: th_af1, x: 14, y: 98, width: 120, long_mode: DOT, text: "-", text_font: f_m20}
               - obj:
                   x: 316
@@ -381,6 +388,8 @@ lvgl:
                   styles: st_lcd
                   widgets:
                     - label: {id: th_af2_naam, x: 14, y: 14, width: 120, long_mode: DOT, text: "PMD + REST", styles: st_lcdlbl}
+                    - label: {id: th_af2_ic, x: 12, y: 46, text: "${i_bak}", text_font: i34, text_color: 0xF2892B}    # oranje bak (PMD)
+                    - label: {id: th_af2_ic2, x: 50, y: 46, text: "${i_bak}", text_font: i34, text_color: 0xA9B0B8}   # grijze bak (rest)
                     - label: {id: th_af2, x: 14, y: 98, width: 120, long_mode: DOT, text: "-", text_font: f_m20}
         # ---- thermostaat (tik = Klimaat)
         - button:

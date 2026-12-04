@@ -3,6 +3,8 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.4.2 — 2026-12-04 — afvalrooster op Thuis: een afvalbak-icoontje in de kleur van de bak
+#   (papier blauw, GFT groen, PMD oranje, restafval grijs; PMD + rest samen = twee bakjes).
 # v1.4.1 — 2026-12-04 — bol: bij -5° of kouder draait hij op 10% van 'Bol draaisnelheid' (was 1%),
 #   bij 30° of warmer op 100%, daartussen naar verhouding (bv. 5° = 36%, 15° = 61%).
 # v1.4.0 — 2026-12-04 — rustscherm weer ingedeeld zoals de eerste bol: linksboven STROOM NU
@@ -221,6 +223,7 @@ substitutions:
   i_ster: "\U000F04CE"       # star (favorieten)
   i_mic: "\U000F036C"        # microphone (intercom)
   i_tel: "\U000F03F2"        # phone (intercom: kamer oproepen)
+  i_bak: "\U000F0A79"        # trash-can (afvalrooster)
   w_sunny: "\U000F0599"
   w_cloudy: "\U000F0590"
   w_partly: "\U000F0595"
@@ -317,7 +320,7 @@ font:
     id: i24
     size: 24
     bpp: 4
-    glyphs: &iconen ["${i_lamp}", "${i_power}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_plus}", "${i_min}", "${i_noot}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_ster}", "${i_mic}", "${i_tel}", "${w_sunny}", "${w_cloudy}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
+    glyphs: &iconen ["${i_lamp}", "${i_power}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_plus}", "${i_min}", "${i_noot}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_ster}", "${i_mic}", "${i_tel}", "${i_bak}", "${w_sunny}", "${w_cloudy}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
   - file: "${mdi_font}"
     id: i34
     size: 34
