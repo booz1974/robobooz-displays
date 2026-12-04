@@ -9,7 +9,9 @@
 // Het rooster: een ronde plaat met ~580 gaatjes. Door de gaatjes loopt langzaam een
 // spiraalgolf: een gaatje licht oranje op (of groen: dat deel van de stroom komt van de
 // zon), zwelt even op en dooft via bruin weer uit. Het knopje in het midden ademt mee.
-// Speelt er muziek in de woonkamer, dan gaat de golf sneller.
+// Speelt er muziek in de woonkamer, dan gaat de golf sneller en klopt het rooster op de maat:
+// op elke tel loopt een ring van het midden naar buiten (elke 4e tel sterker) en het knopje
+// pulseert. Het display hoort de muziek niet zelf: het tempo is 'Rooster tempo' (BPM) in HA.
 
 // Eén beeld; aangeroepen door het interval van 16 ms.
 // fase: 0 rust, 1 uiteenspatten, 2 LVGL-pagina's, 3 terug, 4 start heen, 5 start terug
@@ -117,9 +119,22 @@ inline void rb_rooster_tekenen() {
   t_tot += dt;
   float T = n_golf->state;                  // 'Rooster golf' (s): tijd van één golf
   if (!(T >= 2.0f)) T = 7.0f;
-  if (mz_speelt->value()) T *= 0.65f;       // muziek: de golf gaat sneller
+  const bool muziek = mz_speelt->value();
+  if (muziek) T *= 0.65f;                   // muziek: de golf gaat sneller
   golf += dt / T;
   if (golf > 1000.0f) golf -= 1000.0f;
+
+  // maat: tellen op 'Rooster tempo' (BPM); bij muziek zachtjes aan, zonder muziek uitfaden
+  static float tel = 0.0f, maat_sterk = 0.0f;
+  float bpm = n_bpm->state;
+  if (!(bpm >= 40.0f)) bpm = 118.0f;
+  tel += dt * bpm / 60.0f;
+  if (tel > 4000.0f) tel -= 4000.0f;
+  maat_sterk += ((muziek ? 1.0f : 0.0f) - maat_sterk) * fminf(1.0f, dt * 1.5f);
+  const float tel_fase = tel - floorf(tel);                         // 0..1 binnen de tel
+  const bool eerste = ((int) floorf(tel)) % 4 == 0;                 // elke 4e tel sterker
+  const float ring_r = tel_fase * 1.35f;                            // ring in afstand 0..1 (midden..rand)
+  const float ring_a = maat_sterk * (1.0f - tel_fase) * (eerste ? 1.0f : 0.6f);
 
   // kleur van het oplichten: oranje (net) of groen (zon), naar het aandeel zon
   const bool kleuren = sw_kleur->state && str_ok->value();
@@ -141,6 +156,11 @@ inline void rb_rooster_tekenen() {
     else if (p < 0.18f) { float u = (p - 0.06f) / 0.12f; r = lerp(Ar, Sr, u); g = lerp(Ag, Sg, u); b = lerp(Ab, Sb, u); s = 1.55f - 0.4f * u; }
     else if (p < 0.34f) { float u = (p - 0.18f) / 0.16f; r = lerp(Sr, Gr, u); g = lerp(Sg, Gg, u); b = lerp(Sb, Gb, u); s = 1.15f - 0.15f * u; }
     else { r = Gr; g = Gg; b = Gb; s = 1.0f; }
+    if (ring_a > 0.01f) {               // de ring van de tel
+      const float x = (gd[i] - ring_r) / 0.09f;
+      const float k = ring_a * expf(-x * x);
+      if (k > 0.01f) { r = lerp(r, Ar, k); g = lerp(g, Ag, k); b = lerp(b, Ab, k); s += 0.5f * k; }
+    }
     cr[i] = (uint8_t) r; cg[i] = (uint8_t) g; cb[i] = (uint8_t) b; cs[i] = s;
   };
 
@@ -291,7 +311,8 @@ inline void rb_rooster_tekenen() {
   memcpy(d, achter, W * H * 3);
   // knopje in het midden ademt mee met de golf: zachte oranje gloed, dan het knopje zelf
   {
-    const float adem = 0.5f - 0.5f * cosf(golf * 6.2831853f);
+    float adem = 0.5f - 0.5f * cosf(golf * 6.2831853f);
+    adem = fmaxf(adem, maat_sterk * (1.0f - tel_fase) * (eerste ? 1.0f : 0.7f));   // pulseert op de tel
     for (int k = 0; k < 6; k++) {
       const float r = 18.0f + k * 3.0f;
       rondje(d, W, H, X0, Y0, CX, CY, r, 0x1B, 0x6A, 0xF2, 0.07f * adem);

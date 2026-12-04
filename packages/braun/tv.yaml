@@ -4,6 +4,122 @@
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
 
+# logo's op de app-toetsen: uit je eigen HA-map /config/www/robobooz/tv/ (niet in deze repo:
+# het zijn merkbeelden). Vierkante PNG, bv. 256x256; het display verkleint naar 84x84.
+# Ontbreekt een bestand, dan blijft de toets met de kleurstreep en de naam.
+# Ze worden na het opstarten één voor één geladen, en daarna elk uur opnieuw (nieuwe plaatjes
+# verschijnen dus vanzelf).
+image:
+  - platform: online_image
+    id: tvlogo0
+    url: "${ha_url}/local/robobooz/tv/netflix.png"
+    format: PNG
+    type: RGB565
+    transparency: alpha_channel
+    resize: 84x84
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update: {id: tv_a0_img, src: tvlogo0}
+      - lvgl.widget.show: tv_a0_img
+      - lvgl.widget.hide: tv_a0_strip
+      - lvgl.label.update: {id: tv_a0_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - script.execute: tv_logo_volgende
+    on_error:
+      - script.execute: tv_logo_volgende
+  - platform: online_image
+    id: tvlogo1
+    url: "${ha_url}/local/robobooz/tv/nlziet.png"
+    format: PNG
+    type: RGB565
+    transparency: alpha_channel
+    resize: 84x84
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update: {id: tv_a1_img, src: tvlogo1}
+      - lvgl.widget.show: tv_a1_img
+      - lvgl.widget.hide: tv_a1_strip
+      - lvgl.label.update: {id: tv_a1_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - script.execute: tv_logo_volgende
+    on_error:
+      - script.execute: tv_logo_volgende
+  - platform: online_image
+    id: tvlogo2
+    url: "${ha_url}/local/robobooz/tv/prime.png"
+    format: PNG
+    type: RGB565
+    transparency: alpha_channel
+    resize: 84x84
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update: {id: tv_a2_img, src: tvlogo2}
+      - lvgl.widget.show: tv_a2_img
+      - lvgl.widget.hide: tv_a2_strip
+      - lvgl.label.update: {id: tv_a2_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - script.execute: tv_logo_volgende
+    on_error:
+      - script.execute: tv_logo_volgende
+  - platform: online_image
+    id: tvlogo3
+    url: "${ha_url}/local/robobooz/tv/disney.png"
+    format: PNG
+    type: RGB565
+    transparency: alpha_channel
+    resize: 84x84
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update: {id: tv_a3_img, src: tvlogo3}
+      - lvgl.widget.show: tv_a3_img
+      - lvgl.widget.hide: tv_a3_strip
+      - lvgl.label.update: {id: tv_a3_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - script.execute: tv_logo_volgende
+    on_error:
+      - script.execute: tv_logo_volgende
+  - platform: online_image
+    id: tvlogo4
+    url: "${ha_url}/local/robobooz/tv/spotify.png"
+    format: PNG
+    type: RGB565
+    transparency: alpha_channel
+    resize: 84x84
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update: {id: tv_a4_img, src: tvlogo4}
+      - lvgl.widget.show: tv_a4_img
+      - lvgl.widget.hide: tv_a4_strip
+      - lvgl.label.update: {id: tv_a4_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - script.execute: tv_logo_volgende
+    on_error:
+      - script.execute: tv_logo_volgende
+  - platform: online_image
+    id: tvlogo5
+    url: "${ha_url}/local/robobooz/tv/youtube.png"
+    format: PNG
+    type: RGB565
+    transparency: alpha_channel
+    resize: 84x84
+    update_interval: never
+    on_download_finished:
+      - lvgl.image.update: {id: tv_a5_img, src: tvlogo5}
+      - lvgl.widget.show: tv_a5_img
+      - lvgl.widget.hide: tv_a5_strip
+      - lvgl.label.update: {id: tv_a5_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - script.execute: tv_logo_volgende
+    on_error:
+      - script.execute: tv_logo_volgende
+
+globals:
+  - id: tv_logo_i          # welk logo nu geladen wordt (0..5)
+    type: int
+    initial_value: "0"
+
+interval:
+  - interval: 1h
+    startup_delay: 45s
+    then:
+      - lambda: |-
+          id(tv_logo_i) = 0;
+          id(tvlogo0)->update();
+
 text_sensor:
   # tv-status: on / playing / paused = aan; off / standby / unavailable = uit
   - {platform: homeassistant, id: tv_st, entity_id: media_player.bravia_tl2, internal: true, on_value: {script.execute: tv_render}}
@@ -65,6 +181,14 @@ script:
           data:
             actie: app
             app: !lambda 'return adres;'
+
+  # logo's één voor één (niet zes downloads tegelijk)
+  - id: tv_logo_volgende
+    then:
+      - lambda: |-
+          id(tv_logo_i) += 1;
+          online_image::OnlineImage *l[6] = {id(tvlogo0), id(tvlogo1), id(tvlogo2), id(tvlogo3), id(tvlogo4), id(tvlogo5)};
+          if (id(tv_logo_i) < 6) l[id(tv_logo_i)]->update();
 
   - id: tv_home
     then:
@@ -234,9 +358,10 @@ lvgl:
                   height: 141
                   on_click: {script.execute: {id: tv_app_start, adres: "https://www.netflix.com/title"}}
                   widgets:
-                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xE50914, bg_opa: COVER, clickable: false}
-                    - label: {align: CENTER, y: 2, text: "NETFLIX", text_font: f_t22, text_letter_space: 3}
-                    - obj: {id: tv_a0_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+                    - obj: {id: tv_a0_strip, align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xE50914, bg_opa: COVER, clickable: false}
+                    - image: {id: tv_a0_img, align: TOP_MID, y: 14, src: tvlogo0, hidden: true}
+                    - label: {id: tv_a0_naam, align: CENTER, y: 2, text: "NETFLIX", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a0_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
                   id: tv_a1
                   x: 237
@@ -245,9 +370,10 @@ lvgl:
                   height: 141
                   on_click: {script.execute: {id: tv_app_start, adres: "nlziet://"}}
                   widgets:
-                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xF26B21, bg_opa: COVER, clickable: false}
-                    - label: {align: CENTER, y: 2, text: "NLZIET", text_font: f_t22, text_letter_space: 3}
-                    - obj: {id: tv_a1_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+                    - obj: {id: tv_a1_strip, align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xF26B21, bg_opa: COVER, clickable: false}
+                    - image: {id: tv_a1_img, align: TOP_MID, y: 14, src: tvlogo1, hidden: true}
+                    - label: {id: tv_a1_naam, align: CENTER, y: 2, text: "NLZIET", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a1_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
                   id: tv_a2
                   x: 458
@@ -256,9 +382,10 @@ lvgl:
                   height: 141
                   on_click: {script.execute: {id: tv_app_start, adres: "https://app.primevideo.com"}}
                   widgets:
-                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x00A8E1, bg_opa: COVER, clickable: false}
-                    - label: {align: CENTER, y: 2, text: "PRIME", text_font: f_t22, text_letter_space: 3}
-                    - obj: {id: tv_a2_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+                    - obj: {id: tv_a2_strip, align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x00A8E1, bg_opa: COVER, clickable: false}
+                    - image: {id: tv_a2_img, align: TOP_MID, y: 14, src: tvlogo2, hidden: true}
+                    - label: {id: tv_a2_naam, align: CENTER, y: 2, text: "PRIME", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a2_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
                   id: tv_a3
                   x: 16
@@ -267,9 +394,10 @@ lvgl:
                   height: 141
                   on_click: {script.execute: {id: tv_app_start, adres: "https://www.disneyplus.com"}}
                   widgets:
-                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x113CCF, bg_opa: COVER, clickable: false}
-                    - label: {align: CENTER, y: 2, text: "DISNEY+", text_font: f_t22, text_letter_space: 3}
-                    - obj: {id: tv_a3_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+                    - obj: {id: tv_a3_strip, align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x113CCF, bg_opa: COVER, clickable: false}
+                    - image: {id: tv_a3_img, align: TOP_MID, y: 14, src: tvlogo3, hidden: true}
+                    - label: {id: tv_a3_naam, align: CENTER, y: 2, text: "DISNEY+", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a3_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
                   id: tv_a4
                   x: 237
@@ -278,9 +406,10 @@ lvgl:
                   height: 141
                   on_click: {script.execute: {id: tv_app_start, adres: "spotify://"}}
                   widgets:
-                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x1ED760, bg_opa: COVER, clickable: false}
-                    - label: {align: CENTER, y: 2, text: "SPOTIFY", text_font: f_t22, text_letter_space: 3}
-                    - obj: {id: tv_a4_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+                    - obj: {id: tv_a4_strip, align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x1ED760, bg_opa: COVER, clickable: false}
+                    - image: {id: tv_a4_img, align: TOP_MID, y: 14, src: tvlogo4, hidden: true}
+                    - label: {id: tv_a4_naam, align: CENTER, y: 2, text: "SPOTIFY", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a4_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
                   id: tv_a5
                   x: 458
@@ -289,6 +418,7 @@ lvgl:
                   height: 141
                   on_click: {script.execute: {id: tv_app_start, adres: "https://www.youtube.com"}}
                   widgets:
-                    - obj: {align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xFF2020, bg_opa: COVER, clickable: false}
-                    - label: {align: CENTER, y: 2, text: "YOUTUBE", text_font: f_t22, text_letter_space: 3}
-                    - obj: {id: tv_a5_led, styles: st_led, align: BOTTOM_MID, y: -22, clickable: false}
+                    - obj: {id: tv_a5_strip, align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0xFF2020, bg_opa: COVER, clickable: false}
+                    - image: {id: tv_a5_img, align: TOP_MID, y: 14, src: tvlogo5, hidden: true}
+                    - label: {id: tv_a5_naam, align: CENTER, y: 2, text: "YOUTUBE", text_font: f_t22, text_letter_space: 3}
+                    - obj: {id: tv_a5_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}

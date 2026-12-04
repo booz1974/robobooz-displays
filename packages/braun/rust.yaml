@@ -64,6 +64,18 @@ number:
     restore_value: true
     entity_category: config
   - platform: template
+    id: n_bpm
+    name: "Rooster tempo"   # met muziek klopt het rooster op deze maat (het display hoort de muziek zelf niet)
+    icon: mdi:metronome
+    unit_of_measurement: "BPM"
+    min_value: 60
+    max_value: 180
+    step: 1
+    initial_value: 118
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
     id: n_gat
     name: "Rooster gaatjes"   # straal van een gaatje in px (3,5 = zoals de mockup)
     icon: mdi:dots-grid

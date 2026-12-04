@@ -3,3 +3,6 @@ secrets.yaml
 .pioenvs/
 .piolibdeps/
 __pycache__/
+
+# merkbeelden voor de tv-toetsen van display-test: alleen lokaal in HA, niet in deze openbare repo
+www/robobooz/tv/*.png

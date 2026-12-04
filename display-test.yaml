@@ -3,6 +3,13 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.0.2 — 2026-12-04 — TV: logo's op de app-toetsen. Ze komen uit je eigen HA-map
+#   /config/www/robobooz/tv/ (netflix.png, nlziet.png, prime.png, disney.png, spotify.png,
+#   youtube.png; vierkant, wordt 84x84); ontbreekt er een, dan blijft de kleurstreep + naam.
+#   Na het opstarten één voor één geladen, daarna elk uur opnieuw.
+#   Rooster: klopt met muziek op de maat (ring van het midden naar buiten op elke tel, elke
+#   4e tel sterker, knopje pulseert). Het display hoort de muziek niet zelf: tempo via
+#   'Rooster tempo' (BPM, standaard 118) in HA.
 # v1.0.1 — 2026-12-04 — crash opgelost: de naald van de stroommeter (Weer) werd via een
 #   verkeerde omzetting aangestuurd (een lijn is in ESPHome een omhulsel om het LVGL-object).
 #   Bij de eerste stroomwaarde uit HA liep het display vast en zette de ESP32 de vorige
