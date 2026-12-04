@@ -264,6 +264,7 @@ lvgl:
       widgets:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 18
             y: 10
             width: 107
@@ -276,6 +277,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 133
             y: 10
             width: 107
@@ -288,6 +290,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
               - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 248
             y: 10
             width: 107
@@ -300,6 +303,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 363
             y: 10
             width: 107
@@ -312,6 +316,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 478
             y: 10
             width: 107
@@ -324,6 +329,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "TV"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 593
             y: 10
             width: 107
@@ -401,6 +407,7 @@ lvgl:
                   on_release:
                     - script.execute: {id: mz_volume, v: !lambda 'return (float) lv_arc_get_value(id(mz_vol_arc));'}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 18
                   y: 290
                   width: 56
@@ -419,6 +426,7 @@ lvgl:
                     - label: {x: 40, align: LEFT_MID, text: "VOL", styles: st_lcdlbl}
                     - label: {id: mz_vol_lbl, x: 84, align: LEFT_MID, text: "-", text_font: f_m28}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 266
                   y: 290
                   width: 56
@@ -430,6 +438,7 @@ lvgl:
               - label: {x: 18, y: 360, width: 304, text_align: CENTER, text: "draai aan de ring, of tik - / +", text_font: f_t13, text_color: 0xC9C4BA}
         # ---- bediening
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 18
             y: 508
             width: 165
@@ -438,6 +447,7 @@ lvgl:
             widgets:
               - label: {align: CENTER, text: "${i_vorige}", text_font: i34}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 191
             y: 508
             width: 165
@@ -447,6 +457,7 @@ lvgl:
             widgets:
               - label: {id: mz_play_ic, align: CENTER, text: "${i_play}", text_font: i34}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 364
             y: 508
             width: 165
@@ -455,6 +466,7 @@ lvgl:
             widgets:
               - label: {align: CENTER, text: "${i_volgende}", text_font: i34}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 537
             y: 508
             width: 165
@@ -473,6 +485,7 @@ lvgl:
         # ---- spelers: tik = de muziek naar deze speler; speelt hij hier al = pauze
         - label: {x: 18, y: 592, text: "SPELER · TIK = MUZIEK GAAT HIERHEEN, NOG EENS = PAUZE", styles: st_lbl}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 18
             y: 612
             width: 222
@@ -483,6 +496,7 @@ lvgl:
               - label: {align: TOP_MID, y: 36, text: "WOONKAMER TOTAAL"}
               - label: {id: mz_sp0_st, align: TOP_MID, y: 62, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 248
             y: 612
             width: 222
@@ -493,6 +507,7 @@ lvgl:
               - label: {align: TOP_MID, y: 36, text: "EETTAFEL"}
               - label: {id: mz_sp1_st, align: TOP_MID, y: 62, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 478
             y: 612
             width: 222

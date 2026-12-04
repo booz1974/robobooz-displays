@@ -319,6 +319,7 @@ lvgl:
       widgets:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 18
             y: 10
             width: 107
@@ -331,6 +332,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 133
             y: 10
             width: 107
@@ -343,6 +345,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
               - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 248
             y: 10
             width: 107
@@ -355,6 +358,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 363
             y: 10
             width: 107
@@ -367,6 +371,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 478
             y: 10
             width: 107
@@ -379,6 +384,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "TV"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 593
             y: 10
             width: 107

@@ -138,6 +138,7 @@ lvgl:
       widgets:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 18
             y: 10
             width: 107
@@ -150,6 +151,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 133
             y: 10
             width: 107
@@ -162,6 +164,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 248
             y: 10
             width: 107
@@ -174,6 +177,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 363
             y: 10
             width: 107
@@ -186,6 +190,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
               - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 478
             y: 10
             width: 107
@@ -198,6 +203,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "TV"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 593
             y: 10
             width: 107
@@ -272,6 +278,7 @@ lvgl:
                   on_release:
                     - script.execute: cl_zet
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 440
                   y: 222
                   width: 109
@@ -281,6 +288,7 @@ lvgl:
                   widgets:
                     - label: {align: CENTER, text: "${i_min}", text_font: i24}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 557
                   y: 222
                   width: 109
@@ -291,6 +299,7 @@ lvgl:
                     - label: {align: CENTER, text: "${i_plus}", text_font: i24}
               # stand: AAN / UIT / ECO
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: kl_aan
                   x: 18
                   y: 282
@@ -306,6 +315,7 @@ lvgl:
                     - label: {align: CENTER, y: -9, text: "VERWARMING AAN"}
                     - label: {align: CENTER, y: 13, text: "stand heat", text_font: f_t15, text_letter_space: 0}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: kl_uit
                   x: 236
                   y: 282
@@ -321,6 +331,7 @@ lvgl:
                     - label: {align: CENTER, y: -9, text: "UIT"}
                     - label: {align: CENTER, y: 13, text: "verwarming uit", text_font: f_t15, text_letter_space: 0}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: kl_eco
                   x: 454
                   y: 282
@@ -361,6 +372,7 @@ lvgl:
                     - obj: {id: zw_vul, x: 18, y: 124, width: 0, height: 8, radius: 4, bg_color: 0xF4F0E8, bg_opa: COVER}
                     - label: {x: 18, y: 144, text: "OPEN", styles: st_lcdlbl}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 282
                   y: 40
                   width: 122
@@ -374,6 +386,7 @@ lvgl:
                     - label: {align: CENTER, y: -14, text: "${i_omhoog}", text_font: i34}
                     - label: {align: CENTER, y: 22, text: "OMHOOG"}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 412
                   y: 40
                   width: 122
@@ -387,6 +400,7 @@ lvgl:
                     - label: {align: CENTER, y: -14, text: "${i_stop}", text_font: i34}
                     - label: {align: CENTER, y: 22, text: "STOP"}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 542
                   y: 40
                   width: 124

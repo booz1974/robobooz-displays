@@ -111,6 +111,8 @@ touchscreen:
   display: my_display
   i2c_id: touch_bus
   on_touch:
+    # elke aanraking in het log (zo zie je of de aanraking op de goede plek binnenkomt)
+    - lambda: 'ESP_LOGI("aanraking", "x=%d y=%d", touch.x, touch.y);'
     # scherm gedimd/uit: deze tik alleen om wakker te maken (LVGL negeert hem tot loslaten)
     - lambda: |-
           auto &bl = id(display_backlight).current_values;

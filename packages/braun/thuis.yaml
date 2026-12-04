@@ -57,6 +57,7 @@ lvgl:
       widgets:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 18
             y: 10
             width: 107
@@ -69,6 +70,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
               - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 133
             y: 10
             width: 107
@@ -81,6 +83,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 248
             y: 10
             width: 107
@@ -93,6 +96,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 363
             y: 10
             width: 107
@@ -105,6 +109,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 478
             y: 10
             width: 107
@@ -117,6 +122,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "TV"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 593
             y: 10
             width: 107
@@ -130,6 +136,7 @@ lvgl:
               - label: {align: CENTER, y: 6, text: "WEER"}
         # ---- nu speelt (tik = Muziek)
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             id: th_np
             x: 18
             y: 86
@@ -168,6 +175,7 @@ lvgl:
               - label: {x: 16, y: 266, text: "tik = muziek", text_font: f_t13, text_color: 0xC9C4BA}
         # ---- LCD: klok (tik = rustscherm), binnen / buiten, weer
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 466
             y: 86
             width: 236
@@ -194,6 +202,7 @@ lvgl:
         # ---- snelkeuze
         - label: {x: 18, y: 400, text: "SNELKEUZE", styles: st_lbl}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             id: th_lamp
             x: 18
             y: 420
@@ -232,6 +241,7 @@ lvgl:
                     - obj: {id: th_lp15, x: 70, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
               - label: {id: th_lamp_lbl, align: TOP_MID, y: 63, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             id: th_sfeer
             x: 156
             y: 420
@@ -245,6 +255,7 @@ lvgl:
               - label: {align: TOP_MID, y: 28, text: "SFEER"}
               - label: {id: th_rij_sfeer, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "kies", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             id: th_tv
             x: 294
             y: 420
@@ -258,6 +269,7 @@ lvgl:
               - label: {align: TOP_MID, y: 28, text: "TV"}
               - label: {id: th_tv_lbl, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             id: th_zw
             x: 432
             y: 420
@@ -271,6 +283,7 @@ lvgl:
               - label: {align: TOP_MID, y: 28, text: "ZONWERING"}
               - label: {id: th_rij_zw, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             id: th_str
             x: 570
             y: 420
@@ -322,6 +335,7 @@ lvgl:
                     - label: {id: th_af2, x: 14, y: 98, width: 120, long_mode: DOT, text: "-", text_font: f_m20}
         # ---- thermostaat (tik = Klimaat)
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 506
             y: 518
             width: 196

@@ -229,6 +229,7 @@ lvgl:
       widgets:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 18
             y: 10
             width: 107
@@ -241,6 +242,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 133
             y: 10
             width: 107
@@ -253,6 +255,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 248
             y: 10
             width: 107
@@ -265,6 +268,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
               - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 363
             y: 10
             width: 107
@@ -277,6 +281,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 478
             y: 10
             width: 107
@@ -289,6 +294,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "TV"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 593
             y: 10
             width: 107
@@ -334,6 +340,7 @@ lvgl:
                   on_release:
                     - script.execute: {id: lt_dim, ent: "light.woonkamer", v: !lambda 'return x;'}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 18
                   y: 274
                   width: 151
@@ -371,6 +378,7 @@ lvgl:
                   on_release:
                     - script.execute: {id: lt_dim, ent: "light.keuken", v: !lambda 'return x;'}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 183
                   y: 274
                   width: 151
@@ -408,6 +416,7 @@ lvgl:
                   on_release:
                     - script.execute: {id: lt_dim, ent: "light.eettafel", v: !lambda 'return x;'}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 348
                   y: 274
                   width: 151
@@ -445,6 +454,7 @@ lvgl:
                     - obj: {id: lt_l14, x: 80, y: 168, width: 16, height: 16, radius: 600, bg_color: 0x2D3B4B, bg_opa: COVER, shadow_opa: 70%, clickable: false}
                     - obj: {id: lt_l15, x: 110, y: 168, width: 16, height: 16, radius: 600, bg_color: 0x2D3B4B, bg_opa: COVER, shadow_opa: 70%, clickable: false}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 513
                   y: 274
                   width: 151
@@ -463,6 +473,7 @@ lvgl:
             widgets:
               - label: {x: 18, y: 16, text: "SFEER · TIK = SCÈNE · VEEG = FELLER / DIMMER", styles: st_lbl}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: sf_k0
                   x: 16
                   y: 40
@@ -502,6 +513,7 @@ lvgl:
                     - label: {id: sf_sub0, align: TOP_MID, y: 62, text: "Hue + keuken", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar0, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: sf_k1
                   x: 181
                   y: 40
@@ -536,6 +548,7 @@ lvgl:
                     - label: {id: sf_sub1, align: TOP_MID, y: 62, text: "scène", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar1, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: sf_k2
                   x: 346
                   y: 40
@@ -572,6 +585,7 @@ lvgl:
                     - label: {id: sf_sub2, align: TOP_MID, y: 62, text: "alle lampen", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar2, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: sf_k3
                   x: 511
                   y: 40
@@ -606,6 +620,7 @@ lvgl:
                     - label: {id: sf_sub3, align: TOP_MID, y: 62, text: "scène", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar3, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: sf_k4
                   x: 16
                   y: 152
@@ -640,6 +655,7 @@ lvgl:
                     - label: {id: sf_sub4, align: TOP_MID, y: 62, text: "scène", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar4, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: sf_k5
                   x: 181
                   y: 152
@@ -674,6 +690,7 @@ lvgl:
                     - label: {id: sf_sub5, align: TOP_MID, y: 62, text: "ontspannen", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar5, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: sf_k6
                   x: 346
                   y: 152
@@ -690,6 +707,7 @@ lvgl:
                     - label: {align: TOP_MID, y: 40, text: "RANDOM KLEUREN"}
                     - label: {align: TOP_MID, y: 62, text: "verras me", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: sf_k7
                   x: 511
                   y: 152

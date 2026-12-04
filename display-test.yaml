@@ -3,6 +3,9 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.1.2 — 2026-12-04 — toetsen makkelijker te raken: elke toets 6 px ruimer tikgebied
+#   (ext_click_area). Elke aanraking komt in het log ('aanraking: x=.. y=..', in
+#   packages/p4-hardware.yaml) om te zien of het touchscreen goed uitlijnt.
 # v1.1.1 — 2026-12-04 — toetsenrij bovenin groter (66 px hoog, was 46; zo groot als de
 #   toetsen in het midden); alle pagina-inhoud 8 px omlaag. Tekst nog lichter: labels op
 #   panelen 0xE6E1D8, labels in LCD's 0xDCE6F0, waarden en tekst 0xF4F0E8.

@@ -208,6 +208,7 @@ lvgl:
       widgets:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 18
             y: 10
             width: 107
@@ -220,6 +221,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 133
             y: 10
             width: 107
@@ -232,6 +234,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 248
             y: 10
             width: 107
@@ -244,6 +247,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 363
             y: 10
             width: 107
@@ -256,6 +260,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
               - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 478
             y: 10
             width: 107
@@ -268,6 +273,7 @@ lvgl:
               - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
               - label: {align: CENTER, y: 6, text: "TV"}
         - button:
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
             x: 593
             y: 10
             width: 107
@@ -320,6 +326,7 @@ lvgl:
             widgets:
               - label: {align: TOP_MID, y: 16, text: "REMOTE", styles: st_lbl, text_color: 0x45413A}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   align: TOP_MID
                   y: 40
                   width: 104
@@ -331,6 +338,7 @@ lvgl:
                   widgets:
                     - label: {align: CENTER, text: "${i_power}", text_font: i34}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   x: 18
                   y: 180
                   width: 178
@@ -351,6 +359,7 @@ lvgl:
             widgets:
               - label: {x: 18, y: 16, text: "APPS · STAAT DE TV UIT, DAN EERST AAN, DAARNA DE APP", styles: st_lbl}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: tv_a0
                   x: 16
                   y: 40
@@ -363,6 +372,7 @@ lvgl:
                     - label: {id: tv_a0_naam, align: CENTER, y: 2, text: "NETFLIX", text_font: f_t22, text_letter_space: 3}
                     - obj: {id: tv_a0_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: tv_a1
                   x: 237
                   y: 40
@@ -375,6 +385,7 @@ lvgl:
                     - label: {id: tv_a1_naam, align: CENTER, y: 2, text: "NLZIET", text_font: f_t22, text_letter_space: 3}
                     - obj: {id: tv_a1_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: tv_a2
                   x: 458
                   y: 40
@@ -387,6 +398,7 @@ lvgl:
                     - label: {id: tv_a2_naam, align: CENTER, y: 2, text: "PRIME", text_font: f_t22, text_letter_space: 3}
                     - obj: {id: tv_a2_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: tv_a3
                   x: 16
                   y: 191
@@ -399,6 +411,7 @@ lvgl:
                     - label: {id: tv_a3_naam, align: CENTER, y: 2, text: "DISNEY+", text_font: f_t22, text_letter_space: 3}
                     - obj: {id: tv_a3_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: tv_a4
                   x: 237
                   y: 191
@@ -411,6 +424,7 @@ lvgl:
                     - label: {id: tv_a4_naam, align: CENTER, y: 2, text: "SPOTIFY", text_font: f_t22, text_letter_space: 3}
                     - obj: {id: tv_a4_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
+                  ext_click_area: 6   # iets ruimer tikken dan je ziet
                   id: tv_a5
                   x: 458
                   y: 191
