@@ -10,6 +10,7 @@
 #   Rooster: klopt met muziek op de maat (ring van het midden naar buiten op elke tel, elke
 #   4e tel sterker, knopje pulseert). Het display hoort de muziek niet zelf: tempo via
 #   'Rooster tempo' (BPM, standaard 118) in HA.
+#   Rustscherm: tekst duidelijker (labels groter en lichter, klok en waarden wit, muziekregel groter).
 # v1.0.1 — 2026-12-04 — crash opgelost: de naald van de stroommeter (Weer) werd via een
 #   verkeerde omzetting aangestuurd (een lijn is in ESPHome een omhulsel om het LVGL-object).
 #   Bij de eerste stroomwaarde uit HA liep het display vast en zette de ESP32 de vorige

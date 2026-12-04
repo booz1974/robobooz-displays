@@ -221,8 +221,8 @@ lvgl:
       text_color: ${c_lcd_tekst}
       widgets:
         - obj: {x: 28, y: 22, width: 8, height: 8, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false}
-        - label: {x: 46, y: 20, text: "ROBOBOOZ · DE SCHOLEKSTER", styles: st_lbl}
-        - label: {x: -28, y: 20, align: TOP_RIGHT, text: "WOONKAMER · 720", styles: st_lbl}
+        - label: {x: 46, y: 19, text: "ROBOBOOZ · DE SCHOLEKSTER", styles: st_lbl, text_font: f_key, text_color: 0xE9E4DA}
+        - label: {x: -28, y: 19, align: TOP_RIGHT, text: "WOONKAMER · 720", styles: st_lbl, text_font: f_key, text_color: 0xE9E4DA}
         - label: {id: lbl_meet, y: 562, align: TOP_MID, text: "", styles: st_lbl, text_color: 0x7FB27F, hidden: true}
         # LCD links: datum en klok
         - obj:
@@ -233,8 +233,8 @@ lvgl:
             styles: st_lcd
             clickable: false
             widgets:
-              - label: {id: rs_datum, x: 20, y: 18, width: 200, long_mode: DOT, text: "", styles: st_lcdlbl}
-              - label: {id: lbl_tijd, x: 18, y: 36, text: "--:--", text_font: f_m64}
+              - label: {id: rs_datum, x: 20, y: 16, width: 200, long_mode: DOT, text: "", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
+              - label: {id: lbl_tijd, x: 18, y: 36, text: "--:--", text_font: f_m64, text_color: 0xFFFFFF}
         # LCD rechts: binnen, buiten, stroom en wat er speelt
         - obj:
             x: 280
@@ -244,13 +244,13 @@ lvgl:
             styles: st_lcd
             clickable: false
             widgets:
-              - label: {x: 20, y: 16, text: "BINNEN", styles: st_lcdlbl}
-              - label: {x: 150, y: 16, text: "BUITEN", styles: st_lcdlbl}
-              - label: {x: 270, y: 16, text: "STROOM", styles: st_lcdlbl}
-              - label: {id: rs_binnen, x: 20, y: 34, text: "--°", text_font: f_m28}
-              - label: {id: rs_buiten, x: 150, y: 34, text: "--°", text_font: f_m28}
+              - label: {x: 20, y: 14, text: "BINNEN", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
+              - label: {x: 150, y: 14, text: "BUITEN", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
+              - label: {x: 270, y: 14, text: "STROOM", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
+              - label: {id: rs_binnen, x: 20, y: 34, text: "--°", text_font: f_m28, text_color: 0xFFFFFF}
+              - label: {id: rs_buiten, x: 150, y: 34, text: "--°", text_font: f_m28, text_color: 0xFFFFFF}
               - label: {id: rs_stroom, x: 270, y: 34, width: 130, long_mode: CLIP, text: "-- W", text_font: f_m28, text_color: 0xFFB27A}
-              - label: {id: rs_muziek, x: 20, y: 80, width: 372, long_mode: DOT, text: "tik om te openen", text_font: f_t13, text_color: 0xC9D3DE}
+              - label: {id: rs_muziek, x: 20, y: 76, width: 372, long_mode: DOT, text: "tik om te openen", text_font: f_t15, text_color: 0xF2EEE6}
         # tik waar dan ook = de gaatjes spatten uiteen vanaf de vinger
         - obj:
             x: 0
