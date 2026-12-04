@@ -3,6 +3,18 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.2.0 — 2026-12-04 — geheime intercom (op Muziek de hoes 2 s vasthouden), zoals op
+#   display-woonkamer maar in Braun-stijl: 12 kanalen op een oranje draaiknop (- / +),
+#   PUSH TO TALK (script.intercom_zend), ontvanger HIER (de speaker van dit display, in HA
+#   'test') / WOONKAMER / STUDIO / JIP, BEL roept een kamer op (script.intercom_bel, van
+#   test), en het
+#   ontvangstlog (input_text.intercom_log). (packages/braun/intercom.yaml)
+#   Deurbel, zoals op de andere displays: bij aanbellen
+#   (binary_sensor.voordeur_ringing) springt het display naar een deurbelscherm, ook vanuit
+#   het rustscherm. ~30 s live beeld (camera.voordeur via camera_proxy, elke seconde vers,
+#   640x480); anders de Eufy-foto (image.voordeur_event_image). Toetsen HAL-LICHT (light.hal)
+#   en SLUITEN; daarna terug naar Thuis. Tijdens het aanbellen gaat het display niet terug
+#   naar het rooster. (packages/braun/deurbel.yaml)
 # v1.1.3 — 2026-12-04 — Thuis: onderin het klokvak staat het thema ('THEMA · AUTO (LICHT)',
 #   'THEMA · LICHT' of 'THEMA · DONKER'), zodat je ziet of hij automatisch of vast staat.
 # v1.1.2 — 2026-12-04 — toetsen makkelijker te raken: elke toets 6 px ruimer tikgebied
@@ -139,6 +151,8 @@ packages:
   klimaat: !include packages/braun/klimaat.yaml
   tv: !include packages/braun/tv.yaml
   weer: !include packages/braun/weer.yaml
+  deurbel: !include packages/braun/deurbel.yaml
+  intercom: !include packages/braun/intercom.yaml
   thema: !include packages/braun/thema.yaml
 
 substitutions:
@@ -163,6 +177,8 @@ substitutions:
   i_omlaag: "\U000F0140"     # chevron-down
   i_stop: "\U000F04DB"
   i_ster: "\U000F04CE"       # star (favorieten)
+  i_mic: "\U000F036C"        # microphone (intercom)
+  i_tel: "\U000F03F2"        # phone (intercom: kamer oproepen)
   w_sunny: "\U000F0599"
   w_cloudy: "\U000F0590"
   w_partly: "\U000F0595"
@@ -259,7 +275,7 @@ font:
     id: i24
     size: 24
     bpp: 4
-    glyphs: &iconen ["${i_lamp}", "${i_power}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_plus}", "${i_min}", "${i_noot}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_ster}", "${w_sunny}", "${w_cloudy}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
+    glyphs: &iconen ["${i_lamp}", "${i_power}", "${i_play}", "${i_pauze}", "${i_volgende}", "${i_vorige}", "${i_home}", "${i_plus}", "${i_min}", "${i_noot}", "${i_omhoog}", "${i_omlaag}", "${i_stop}", "${i_ster}", "${i_mic}", "${i_tel}", "${w_sunny}", "${w_cloudy}", "${w_partly}", "${w_rainy}", "${w_pouring}", "${w_snowy}", "${w_snowyrainy}", "${w_fog}", "${w_lightning}", "${w_lightningrainy}", "${w_night}", "${w_nightpartly}", "${w_windy}", "${w_hail}"]
   - file: "${mdi_font}"
     id: i34
     size: 34

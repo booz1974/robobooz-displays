@@ -1,0 +1,228 @@
+# =====================================================================
+# ROBOBOOZ display-test (retro Braun) - Deurbel
+# Bij aanbellen (binary_sensor.voordeur_ringing) springt het display naar dit scherm, ook
+# vanuit het rustscherm. Zoals op de andere displays: HA start bij aanbellen ~30 s een
+# livestream (automatisering "Voordeur camerabeeld verversen"); tijdens die stream halen we
+# elke seconde een vers beeld via camera_proxy (door HA verkleind tot 640x480). Lukt dat niet,
+# dan wachten we op de Eufy-foto (image.voordeur_event_image, komt ~60 s na het aanbellen).
+# Toetsen: HAL-LICHT (light.hal aan/uit) en SLUITEN. Na afloop terug naar Thuis.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+image:
+  - platform: online_image
+    id: bel_img
+    url: "${ha_url}/api/camera_proxy/camera.voordeur"
+    format: JPEG
+    type: RGB565
+    resize: 640x480
+    buffer_size: 65536
+    update_interval: never
+    on_download_finished:
+      - lambda: 'id(bel_bezig) = false; id(bel_beeld_ok) = true;'
+      - lvgl.image.update: {id: bel_beeld, src: bel_img}
+      - lvgl.widget.show: bel_beeld
+      - lvgl.widget.hide: bel_wacht
+    on_error:
+      - lambda: 'id(bel_bezig) = false;'
+      - logger.log: "Camerabeeld voordeur niet op te halen"
+
+globals:
+  - id: bel_actief         # het deurbelscherm staat
+    type: bool
+    initial_value: "false"
+  - id: bel_bezig          # er wordt een beeld gedownload
+    type: bool
+    initial_value: "false"
+  - id: bel_beeld_ok       # er is minstens één beeld binnengekomen
+    type: bool
+    initial_value: "false"
+  - id: bel_t0             # moment van aanbellen
+    type: uint32_t
+    initial_value: "0"
+  - id: bel_ev_was         # tijdstempel van de Eufy-foto vóór het aanbellen
+    type: std::string
+    initial_value: '""'
+  - id: bel_ev_getoond
+    type: bool
+    initial_value: "false"
+
+binary_sensor:
+  - platform: homeassistant
+    id: bel_ring
+    entity_id: binary_sensor.voordeur_ringing
+    internal: true
+    on_press:
+      - script.execute: bel_toon
+  - platform: homeassistant
+    id: bel_hal
+    entity_id: light.hal
+    internal: true
+    on_state:
+      - lambda: 'rb_led(id(bel_hal_led), x);'
+
+text_sensor:
+  - {platform: homeassistant, id: bel_cam_pic, entity_id: camera.voordeur, attribute: entity_picture, internal: true}
+  - {platform: homeassistant, id: bel_ev_pic, entity_id: image.voordeur_event_image, attribute: entity_picture, internal: true}
+  - {platform: homeassistant, id: bel_ev_state, entity_id: image.voordeur_event_image, internal: true}
+
+script:
+  - id: bel_toon
+    mode: restart
+    then:
+      - lambda: |-
+          id(bel_actief) = true;
+          id(bel_ev_was) = id(bel_ev_state).state;
+          id(bel_ev_getoond) = false;
+          id(bel_beeld_ok) = false;
+          id(bel_bezig) = false;
+          id(bel_t0) = millis();
+          ESP_LOGI("deurbel", "er wordt aangebeld");
+      - lvgl.resume:
+      - light.turn_on:
+          id: display_backlight
+          brightness: 100%
+      # rooster of overgang bezig: even laten afmaken (max 3 s), dan het rooster stoppen
+      - wait_until:
+          condition:
+            lambda: 'return id(bol_fase) == 0 || id(bol_fase) == 2;'
+          timeout: 3s
+      - lambda: |-
+          id(bol_fase) = 2;                                  // LVGL tekent weer het hele scherm
+          lv_display_t *disp = lv_display_get_default();
+          for (int i = 0; i < 16 && !lv_display_is_invalidation_enabled(disp); i++) lv_display_enable_invalidation(disp, true);
+          lv_indev_t *in = lv_indev_get_next(nullptr);
+          if (in) lv_indev_enable(in, true);
+          lv_obj_add_flag(id(bel_beeld), LV_OBJ_FLAG_HIDDEN);
+          lv_obj_remove_flag(id(bel_wacht), LV_OBJ_FLAG_HIDDEN);
+          lv_label_set_text(id(bel_wacht), "Live beeld van de voordeur wordt opgehaald...");
+          lv_label_set_text(id(bel_status), "");
+          lv_display_trigger_activity(nullptr);
+      - lvgl.page.show: page_deur
+      - lambda: 'lv_obj_invalidate(lv_screen_active());'
+      - delay: 4s   # de livestream start ~2 s na het aanbellen
+      # live: zolang de stream loopt steeds het nieuwste beeld ophalen
+      - while:
+          condition:
+            lambda: 'return id(bel_actief) && (millis() - id(bel_t0)) < 33000;'
+          then:
+            - lambda: |-
+                lv_display_trigger_activity(nullptr);
+                char s[40];
+                snprintf(s, sizeof(s), "LIVE · %u S", (unsigned) ((millis() - id(bel_t0)) / 1000));
+                lv_label_set_text(id(bel_status), s);
+                if (id(bel_bezig)) return;                     // vorige nog bezig
+                std::string pic = id(bel_cam_pic).state;
+                if (pic.empty() || pic == "unknown" || pic == "unavailable") return;
+                std::string u = pic[0] == '/' ? std::string("${ha_url}") + pic : pic;
+                u += std::string(u.find('?') == std::string::npos ? "?" : "&") + "width=640&height=480&t=" + to_string(millis());
+                id(bel_bezig) = true;
+                id(bel_img)->set_url(u);
+                id(bel_img)->update();
+            - delay: 1s
+      - if:
+          condition:
+            lambda: 'return !id(bel_actief);'
+          then:
+            - script.stop: bel_toon
+      - if:
+          condition:
+            lambda: 'return id(bel_beeld_ok);'
+          then:
+            # laatste livebeeld nog 20 s laten staan
+            - lvgl.label.update: {id: bel_status, text: "LAATSTE BEELD"}
+            - lambda: 'lv_display_trigger_activity(nullptr);'
+            - delay: 20s
+          else:
+            # geen livebeeld: terugvallen op de Eufy-foto
+            - lvgl.label.update: {id: bel_wacht, text: "Wachten op de foto van de deurbel..."}
+            - lvgl.label.update: {id: bel_status, text: "GEEN LIVEBEELD"}
+            - while:
+                condition:
+                  lambda: 'return id(bel_actief) && !id(bel_ev_getoond) && (millis() - id(bel_t0)) < 120000;'
+                then:
+                  - lambda: |-
+                      lv_display_trigger_activity(nullptr);
+                      std::string ev = id(bel_ev_state).state;
+                      if (ev.empty() || ev == "unknown" || ev == "unavailable" || ev == id(bel_ev_was)) return;
+                      std::string pic = id(bel_ev_pic).state;
+                      if (pic.empty() || pic == "unknown" || pic == "unavailable") return;
+                      std::string u = pic[0] == '/' ? std::string("${ha_url}") + pic : pic;
+                      u += (u.find('?') == std::string::npos ? "?t=" : "&t=") + to_string(millis());
+                      id(bel_img)->set_url(u);
+                      id(bel_img)->update();
+                      id(bel_ev_getoond) = true;
+                  - delay: 1500ms
+            - if:
+                condition:
+                  lambda: 'return id(bel_ev_getoond);'
+                then:
+                  - lvgl.label.update: {id: bel_status, text: "FOTO VAN DE DEURBEL"}
+                  - lambda: 'lv_display_trigger_activity(nullptr);'
+                  - delay: 30s
+                else:
+                  - lvgl.label.update: {id: bel_wacht, text: "Geen foto ontvangen"}
+                  - delay: 5s
+      - script.execute: bel_sluit
+
+  - id: bel_sluit
+    then:
+      - lambda: |-
+          id(bel_actief) = false;
+          lv_obj_add_flag(id(bel_beeld), LV_OBJ_FLAG_HIDDEN);
+          id(bel_img)->release();                          // beeld (600 KB) weer vrijgeven
+          lv_display_trigger_activity(nullptr);
+      - lvgl.page.show: page_thuis
+
+lvgl:
+  pages:
+    # ======== 9 · Deurbel (alleen bij aanbellen)
+    - id: page_deur
+      skip: true
+      scrollable: false
+      bg_color: ${c_pagina}
+      bg_opa: COVER
+      text_color: ${c_lcd_tekst}
+      widgets:
+        - obj: {x: 40, y: 24, width: 12, height: 12, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER}
+        - label: {x: 62, y: 16, text: "Er wordt aangebeld", text_font: f_t22}
+        - label: {id: bel_status, x: -40, y: 22, align: TOP_RIGHT, text: "", styles: st_lbl, text_color: 0xFFB27A}
+        # camerabeeld voordeur (640x480) in een LCD-venster
+        - obj:
+            x: 36
+            y: 56
+            width: 648
+            height: 488
+            styles: st_lcd
+            bg_color: 0x000000
+            clip_corner: true
+            widgets:
+              - label: {id: bel_wacht, align: CENTER, width: 560, text_align: CENTER, text: "", text_font: f_t15, text_color: 0xDCE6F0}
+              - image: {id: bel_beeld, align: CENTER, src: bel_img, hidden: true}
+        - label: {x: 40, y: 556, text: "VOORDEUR", styles: st_lbl}
+        - button:
+            x: 36
+            y: 590
+            width: 316
+            height: 100
+            ext_click_area: 6
+            on_click:
+              - homeassistant.action:
+                  action: light.toggle
+                  data:
+                    entity_id: light.hal
+            widgets:
+              - obj: {id: bel_hal_led, styles: st_led, align: TOP_MID, y: 18, clickable: false}
+              - label: {align: CENTER, y: 6, text: "HAL-LICHT"}
+        - button:
+            x: 368
+            y: 590
+            width: 316
+            height: 100
+            ext_click_area: 6
+            styles: st_keyo
+            on_click:
+              - script.stop: bel_toon
+              - script.execute: bel_sluit
+            widgets:
+              - label: {align: CENTER, text: "SLUITEN", text_font: f_t22, text_letter_space: 3}

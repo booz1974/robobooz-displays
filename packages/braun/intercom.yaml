@@ -1,0 +1,386 @@
+# =====================================================================
+# ROBOBOOZ display-test (retro Braun) - Intercom (geheim)
+# Zoals op display-woonkamer: nep-intercom naar een 'parallel universum'. 12 kanalen op een
+# draaiknop, PUSH TO TALK (script.intercom_zend), ontvanger HIER (de speaker van dit display,
+# in HA 'test'), WOONKAMER (de woonkamerspeler die speelt), STUDIO of JIP; BEL roept een
+# andere kamer op (script.intercom_bel, van: test). Het ontvangstlog komt uit input_text.intercom_log.
+# Geheime ingang: op Muziek de hoes 2 seconden vasthouden.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+globals:
+  - id: ic_ch              # kanaal 1..12
+    type: int
+    restore_value: true
+    initial_value: "2"
+  - id: ic_naar            # 0 hier (dit display), 1 woonkamer, 2 studio, 3 jip
+    type: int
+    initial_value: "0"
+  - id: ic_t0              # moment van zenden (0 = niet bezig)
+    type: uint32_t
+    initial_value: "0"
+  - id: ic_bel_t0
+    type: uint32_t
+    initial_value: "0"
+  - id: ic_geheim_t0       # begin van het vasthouden van de hoes (geheime ingang)
+    type: uint32_t
+    initial_value: "0"
+  - id: ic_l0
+    type: std::string
+    initial_value: '"19:42  K2  KRRRCHT... HOUSTON, ALLES RUSTIG HIER."'
+  - id: ic_l1
+    type: std::string
+    initial_value: '""'
+
+text_sensor:
+  # "HH:MM|kanaal|duur in s|tekst"
+  - platform: homeassistant
+    id: ic_log
+    entity_id: input_text.intercom_log
+    internal: true
+    on_value:
+      - lambda: |-
+          const std::string &v = x;
+          size_t a = v.find('|'), b = a == std::string::npos ? a : v.find('|', a + 1);
+          size_t c = b == std::string::npos ? b : v.find('|', b + 1);
+          if (c == std::string::npos) return;
+          // ElevenLabs-audiotags ([WHISPERS], [LAUGHS], ...) nooit tonen
+          std::string txt, raw = v.substr(c + 1);
+          bool tag = false;
+          for (char ch : raw) {
+            if (ch == '[') { tag = true; continue; }
+            if (ch == ']') { tag = false; continue; }
+            if (tag) continue;
+            if (ch == ' ' && !txt.empty() && txt.back() == ' ') continue;
+            txt += ch;
+          }
+          std::string k = v.substr(a + 1, b - a - 1);
+          std::string line = v.substr(0, a) + (k == "0" ? "  " : "  K" + k + "  ") + txt;
+          if (line == id(ic_l0)) return;
+          id(ic_l1) = id(ic_l0); id(ic_l0) = line;
+      - script.execute: ic_render
+  # script.intercom_zend: "on" zolang er gezonden wordt
+  - {platform: homeassistant, id: ic_run, entity_id: script.intercom_zend, internal: true}
+
+script:
+  - id: ic_render
+    then:
+      - lambda: |-
+          static const char *nm[12] = {"DE KELDER", "ISS RUIMTESTATION", "DE BUREN", "HET JAAR 1986",
+                                      "DE KOELKAST-BUNKER", "TUINKABOUTER-VERZET", "AIVD AFLUISTERWAGEN", "AREA 51 VLUCHTLEIDING",
+                                      "DE WEKKERBRIGADE", "DE KEUKENKAZERNE", "HET SHAMPOO-COMMANDO", "DE FLUISTERWEKKER"};
+          static const char *sub[12] = {"ONDERGRONDS", "LAGE BAAN OM DE AARDE", "NAAST DE DEUR", "TERUG IN DE TIJD",
+                                       "INTERN BERAAD", "BUITENPOST ACHTERTUIN", "BUSJE IN DE STRAAT", "BUITENAARDSE VLUCHTLEIDING",
+                                       "OPSTAAN", "AAN TAFEL", "DOUCHEN EN HAREN WASSEN", "ZACHTJES OPSTAAN"};
+          const int c = std::max(1, std::min(12, id(ic_ch)));
+          char t[64];
+          snprintf(t, sizeof(t), "KANAAL %d · %s", c, sub[c - 1]);
+          lv_label_set_text(id(ic_kanaal), t);
+          lv_label_set_text(id(ic_naam), nm[c - 1]);
+          snprintf(t, sizeof(t), "%02d", c);
+          lv_label_set_text(id(ic_nr), t);
+          rb_knop_stip(id(ic_stip), 58, (c - 1) / 11.0f);
+          lv_obj_t *k[4] = {id(ic_to0), id(ic_to1), id(ic_to2), id(ic_to3)};
+          for (int j = 0; j < 4; j++) rb_knop(k[j], j == id(ic_naar) ? 1 : 0);
+          // BEL kan niet naar HIER
+          lv_obj_set_style_opa(id(ic_bel), id(ic_naar) == 0 ? LV_OPA_40 : LV_OPA_COVER, 0);
+          if (strcmp(lv_label_get_text(id(ic_lg0)), id(ic_l0).c_str()) != 0) lv_label_set_text(id(ic_lg0), id(ic_l0).c_str());
+          if (strcmp(lv_label_get_text(id(ic_lg1)), id(ic_l1).c_str()) != 0) lv_label_set_text(id(ic_lg1), id(ic_l1).c_str());
+
+  - id: ic_kanaal_stap
+    parameters:
+      d: int
+    then:
+      - lambda: |-
+          int c = id(ic_ch) + d;
+          if (c < 1) c = 12;
+          if (c > 12) c = 1;
+          id(ic_ch) = c;
+      - script.execute: ic_render
+
+  - id: ic_ontvanger
+    parameters:
+      k: int
+    then:
+      - lambda: 'id(ic_naar) = k;'
+      - script.execute: ic_render
+
+  - id: ic_zend
+    then:
+      - if:
+          condition:
+            lambda: |-
+              bool running = id(ic_run).has_state() && id(ic_run).state == "on";
+              return !running && (id(ic_t0) == 0 || millis() - id(ic_t0) > 4000);
+          then:
+            - lambda: 'id(ic_t0) = millis();'
+            - homeassistant.action:
+                action: script.intercom_zend
+                data:
+                  kanaal: !lambda 'return to_string(id(ic_ch));'
+                  # HIER = de speaker van dit display (in HA heet die ontvanger 'test')
+                  naar: !lambda |-
+                    static const char *k[4] = {"test", "woonkamer", "studio", "jip"};
+                    return std::string(k[id(ic_naar)]);
+
+  - id: ic_oproep
+    then:
+      - if:
+          condition:
+            lambda: 'return id(ic_naar) > 0 && (id(ic_bel_t0) == 0 || millis() - id(ic_bel_t0) > 8000);'
+          then:
+            - lambda: 'id(ic_bel_t0) = millis(); id(ic_t0) = millis();'
+            - homeassistant.action:
+                action: script.intercom_bel
+                data:
+                  van: test
+                  naar: !lambda |-
+                    static const char *k[4] = {"test", "woonkamer", "studio", "jip"};
+                    return std::string(k[id(ic_naar)]);
+
+interval:
+  # status en ledjes, alleen als het intercomscherm staat
+  - interval: 250ms
+    then:
+      - lambda: |-
+          if (!id(page_ic)->is_showing()) return;
+          const uint32_t nu = millis();
+          const bool running = id(ic_run).has_state() && id(ic_run).state == "on";
+          const bool bezig = running || (id(ic_t0) && nu - id(ic_t0) < 4000);
+          if (!bezig && id(ic_t0)) id(ic_t0) = 0;
+          static const char *naar[4] = {"HIER", "WOONKAMER", "STUDIO", "JIP"};
+          std::string st = bezig ? (running ? std::string("ONTVANGST...") : std::string("VERBINDING MAKEN..."))
+                                 : std::string("STANDBY · ZENDT NAAR ") + naar[id(ic_naar)];
+          if (strcmp(lv_label_get_text(id(ic_stat)), st.c_str()) != 0) lv_label_set_text(id(ic_stat), st.c_str());
+          // signaalledjes: knipperen tijdens zenden
+          lv_obj_t *s[5] = {id(ic_s0), id(ic_s1), id(ic_s2), id(ic_s3), id(ic_s4)};
+          const int lvl = bezig ? 1 + (int) (esp_random() % 5) : 4;
+          for (int i = 0; i < 5; i++) lv_obj_set_style_bg_color(s[i], lv_color_hex(i < lvl ? 0xF26A1B : 0x2D4157), 0);
+          lv_obj_set_style_bg_color(id(ic_led), lv_color_hex(bezig ? ((nu / 250) % 2 ? 0xF26A1B : 0x5A5D61) : 0x7FD08A), 0);
+
+lvgl:
+  pages:
+    # ======== 10 · Intercom (geheim: op Muziek de hoes 2 s vasthouden)
+    - id: page_ic
+      skip: true
+      scrollable: false
+      bg_color: ${c_pagina}
+      bg_opa: COVER
+      text_color: ${c_lcd_tekst}
+      on_load:
+        - script.execute: ic_render
+      widgets:
+        # ---- toetsenrij: de oranje toets = waar je bent
+        - button:
+            x: 18
+            y: 10
+            width: 107
+            height: 66
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_thuis
+              - lambda: 'rb_nav("page_thuis");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "THUIS"}
+        - button:
+            x: 133
+            y: 10
+            width: 107
+            height: 66
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
+            styles: st_keyo
+            on_press:
+              - lvgl.page.show: page_muziek
+              - lambda: 'rb_nav("page_muziek");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 6, text: "MUZIEK"}
+        - button:
+            x: 248
+            y: 10
+            width: 107
+            height: 66
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_licht
+              - lambda: 'rb_nav("page_licht");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "LICHT"}
+        - button:
+            x: 363
+            y: 10
+            width: 107
+            height: 66
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_klimaat
+              - lambda: 'rb_nav("page_klimaat");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "KLIMAAT"}
+        - button:
+            x: 478
+            y: 10
+            width: 107
+            height: 66
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_tv
+              - lambda: 'rb_nav("page_tv");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "TV"}
+        - button:
+            x: 593
+            y: 10
+            width: 107
+            height: 66
+            ext_click_area: 6   # iets ruimer tikken dan je ziet
+            styles: st_keyd
+            on_press:
+              - lvgl.page.show: page_weer
+              - lambda: 'rb_nav("page_weer");'
+            widgets:
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "WEER"}
+        - obj:
+            x: 18
+            y: 86
+            width: 684
+            height: 316
+            styles: st_pnl
+            widgets:
+              - label: {x: 18, y: 16, text: "INTERCOM · PARALLEL UNIVERSUM", styles: st_lbl}
+              - obj: {id: ic_led, x: -18, y: 17, align: TOP_RIGHT, width: 9, height: 9, radius: 600, bg_color: 0x7FD08A, bg_opa: COVER}
+              # LCD: kanaal, naam, status, signaal en log
+              - obj:
+                  x: 18
+                  y: 40
+                  width: 430
+                  height: 260
+                  styles: st_lcd
+                  widgets:
+                    - label: {id: ic_kanaal, x: 18, y: 14, width: 394, long_mode: DOT, text: "", styles: st_lcdlbl}
+                    - label: {id: ic_naam, x: 16, y: 38, width: 398, long_mode: DOT, text: "", text_font: f_t22}
+                    - obj: {id: ic_s0, x: 18, y: 84, width: 10, height: 8, radius: 1, bg_color: 0xF26A1B, bg_opa: COVER}
+                    - obj: {id: ic_s1, x: 32, y: 78, width: 10, height: 14, radius: 1, bg_color: 0xF26A1B, bg_opa: COVER}
+                    - obj: {id: ic_s2, x: 46, y: 72, width: 10, height: 20, radius: 1, bg_color: 0xF26A1B, bg_opa: COVER}
+                    - obj: {id: ic_s3, x: 60, y: 66, width: 10, height: 26, radius: 1, bg_color: 0xF26A1B, bg_opa: COVER}
+                    - obj: {id: ic_s4, x: 74, y: 60, width: 10, height: 32, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - label: {id: ic_stat, x: 96, y: 74, width: 316, long_mode: DOT, text: "", styles: st_lcdlbl, text_color: 0xFFB27A}
+                    - obj: {x: 18, y: 106, width: 394, height: 1, bg_color: 0x2D4157, bg_opa: COVER}
+                    - label: {x: 18, y: 118, text: "ONTVANGSTLOG", styles: st_lcdlbl}
+                    - label: {id: ic_lg0, x: 18, y: 140, width: 394, height: 62, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xF4F0E8}
+                    - label: {id: ic_lg1, x: 18, y: 206, width: 394, height: 42, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xAFC0D0}
+              # kanaalknop: 12 standen
+              - obj:
+                  x: 484
+                  y: 40
+                  width: 150
+                  height: 150
+                  radius: 600
+                  bg_color: "${c_oranje}"
+                  bg_opa: COVER
+                  border_width: 8
+                  border_color: 0x2E3033
+                  widgets:
+                    - obj: {id: ic_stip, x: 61, y: 8, width: 12, height: 12, radius: 600, bg_color: 0xFFF3E8, bg_opa: COVER, clickable: false}
+                    - label: {id: ic_nr, align: CENTER, text: "02", text_font: f_m28, text_color: 0x1A1A1A}
+              - button:
+                  x: 466
+                  y: 214
+                  width: 92
+                  height: 86
+                  ext_click_area: 6
+                  styles: st_keyd
+                  on_click: {script.execute: {id: ic_kanaal_stap, d: -1}}
+                  widgets:
+                    - label: {align: CENTER, y: -10, text: "${i_min}", text_font: i24}
+                    - label: {align: CENTER, y: 20, text: "KANAAL"}
+              - button:
+                  x: 566
+                  y: 214
+                  width: 100
+                  height: 86
+                  ext_click_area: 6
+                  styles: st_keyd
+                  on_click: {script.execute: {id: ic_kanaal_stap, d: 1}}
+                  widgets:
+                    - label: {align: CENTER, y: -10, text: "${i_plus}", text_font: i24}
+                    - label: {align: CENTER, y: 20, text: "KANAAL"}
+        # ontvanger
+        - label: {x: 18, y: 414, text: "ONTVANGER", styles: st_lbl}
+        - button:
+            id: ic_to0
+            x: 18
+            y: 434
+            width: 165
+            height: 84
+            ext_click_area: 6
+            on_click: {script.execute: {id: ic_ontvanger, k: 0}}
+            widgets:
+              - label: {align: CENTER, y: -9, text: "HIER"}
+              - label: {align: CENTER, y: 14, text: "dit display", text_font: f_t15, text_letter_space: 0}
+        - button:
+            id: ic_to1
+            x: 191
+            y: 434
+            width: 165
+            height: 84
+            ext_click_area: 6
+            on_click: {script.execute: {id: ic_ontvanger, k: 1}}
+            widgets:
+              - label: {align: CENTER, y: -9, text: "WOONKAMER"}
+              - label: {align: CENTER, y: 14, text: "speler die speelt", text_font: f_t15, text_letter_space: 0}
+        - button:
+            id: ic_to2
+            x: 364
+            y: 434
+            width: 165
+            height: 84
+            ext_click_area: 6
+            on_click: {script.execute: {id: ic_ontvanger, k: 2}}
+            widgets:
+              - label: {align: CENTER, y: -9, text: "STUDIO"}
+              - label: {align: CENTER, y: 14, text: "studio-l", text_font: f_t15, text_letter_space: 0}
+        - button:
+            id: ic_to3
+            x: 537
+            y: 434
+            width: 165
+            height: 84
+            ext_click_area: 6
+            on_click: {script.execute: {id: ic_ontvanger, k: 3}}
+            widgets:
+              - label: {align: CENTER, y: -9, text: "JIP"}
+              - label: {align: CENTER, y: 14, text: "kijkpaal", text_font: f_t15, text_letter_space: 0}
+        # zenden en oproepen
+        - button:
+            x: 18
+            y: 532
+            width: 470
+            height: 176
+            ext_click_area: 6
+            styles: st_keyo
+            on_click: {script.execute: ic_zend}
+            widgets:
+              - label: {align: CENTER, y: -22, text: "${i_mic}", text_font: i34}
+              - label: {align: CENTER, y: 20, text: "PUSH TO TALK", text_font: f_t22, text_letter_space: 3}
+        - button:
+            id: ic_bel
+            x: 502
+            y: 532
+            width: 200
+            height: 176
+            ext_click_area: 6
+            on_click: {script.execute: ic_oproep}
+            widgets:
+              - label: {align: CENTER, y: -22, text: "${i_tel}", text_font: i34}
+              - label: {align: CENTER, y: 18, text: "BEL"}
+              - label: {align: CENTER, y: 42, text: "kamer oproepen", text_font: f_t15, text_letter_space: 0}

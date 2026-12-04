@@ -47,7 +47,7 @@ script:
           }
           lv_obj_t *const p[] = {id(page_bol)->obj, id(page_thuis)->obj, id(page_muziek)->obj, id(page_fav)->obj,
                                  id(page_licht)->obj, id(page_klimaat)->obj, id(page_tv)->obj, id(page_weer)->obj,
-                                 id(page_uren)->obj};
+                                 id(page_uren)->obj, id(page_deur)->obj, id(page_ic)->obj};
           rb_thema(licht, p, sizeof(p) / sizeof(p[0]));   // cpp/thema.h
           // stand op Thuis (onderin het klokvak)
           std::string t = k == "Licht" ? "THEMA · LICHT" : (k == "Donker" ? "THEMA · DONKER" :

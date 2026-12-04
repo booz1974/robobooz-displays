@@ -207,7 +207,8 @@ interval:
           }
 
           // na 'Rooster terug na' seconden zonder aanraking terug naar het rooster (vanaf elke pagina)
-          if (id(bol_fase) == 2 &&
+          // (niet tijdens het aanbellen)
+          if (id(bol_fase) == 2 && !id(bel_actief) &&
               lv_display_get_inactive_time(nullptr) > (uint32_t) (id(n_terug).state * 1000.0f))
             id(bol_fase) = 5;
 
