@@ -1,6 +1,7 @@
 # =====================================================================
 # ROBOBOOZ display-test (retro Braun) - rustscherm
-# Het luidsprekerrooster (tekent zelf, cpp/rooster_teken.h), de LCD-strook onderin,
+# De deeltjesbol (cpp/bol_braun.h) of het luidsprekerrooster (cpp/rooster_teken.h),
+# keuze 'Rustscherm' in HA; de LCD-strook onderin,
 # de overgang naar de pagina's en de instellingen ervan in HA.
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
@@ -112,6 +113,54 @@ number:
     restore_value: true
     entity_category: config
 
+  # ---- de bol (cpp/bol_braun.h); tempo en golf delen ze met het rooster
+  - platform: template
+    id: n_deeltjes
+    name: "Bol deeltjes"
+    icon: mdi:dots-circle
+    min_value: 200
+    max_value: 1500
+    step: 50
+    initial_value: 900
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: n_snelheid
+    name: "Bol draaisnelheid"   # met muziek 80% sneller
+    icon: mdi:rotate-3d-variant
+    unit_of_measurement: "°/s"
+    min_value: 2
+    max_value: 60
+    step: 1
+    initial_value: 14
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: n_punt
+    name: "Bol puntgrootte"   # straal van de voorste puntjes in px
+    icon: mdi:circle-small
+    unit_of_measurement: "px"
+    min_value: 1
+    max_value: 4
+    step: 0.1
+    initial_value: 2.2
+    optimistic: true
+    restore_value: true
+    entity_category: config
+
+select:
+  - platform: template
+    id: sel_rust
+    name: "Rustscherm"
+    icon: mdi:monitor-shimmer
+    options: ["Bol", "Rooster"]
+    initial_option: "Bol"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+
 sensor:
   - platform: template
     name: "Rooster fps"
@@ -160,7 +209,11 @@ interval:
   - interval: 16ms
     then:
       - lambda: |-
-          rb_rooster_tekenen();   // cpp/rooster_teken.h
+          // 'Rustscherm' in HA: Bol (cpp/bol_braun.h) of Rooster (cpp/rooster_teken.h).
+          // Alleen wisselen in rust, nooit midden in een overgang.
+          static bool bol = true;
+          if (id(bol_fase) == 0 || id(bol_fase) == 2) bol = id(sel_rust).current_option() != std::string("Rooster");
+          if (bol) rb_bol_braun_tekenen(); else rb_rooster_tekenen();
 
   # ---- meetwaarden, klokken en 'terug na', elke seconde
   - interval: 1s
@@ -214,7 +267,7 @@ interval:
 
 lvgl:
   pages:
-    # ======== 0 · rustscherm (het rooster tekent zelf in het vierkant 106..613 x 46..553)
+    # ======== 0 · rustscherm (bol of rooster tekent zelf in het vierkant 106..613 x 46..553)
     - id: page_bol
       scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: ${c_pagina}

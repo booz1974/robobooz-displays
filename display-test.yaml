@@ -3,6 +3,13 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.3.0 — 2026-12-04 — rustscherm weer de deeltjesbol, nu in Braun-stijl en met beweging op
+#   de muziek: crème puntjes (licht thema: grafiet) op een draaiende bol, een lichtband die
+#   langzaam over de bol loopt (oranje, groen = stroom van de zon). Met muziek draait hij
+#   sneller, zwelt hij op elke tel even op (elke 4e tel sterker), loopt er op elke tel een
+#   oranje band van boven naar beneden en golft het oppervlak mee (tempo: 'Rooster tempo').
+#   Keuze in HA: 'Rustscherm' = Bol of Rooster. Nieuw in HA: 'Bol deeltjes', 'Bol
+#   draaisnelheid', 'Bol puntgrootte'. (cpp/bol_braun.h, packages/braun/rust.yaml)
 # v1.2.2 — 2026-12-04 — TV-logo's: blijft een logo hangen (bv. geen echte PNG), dan na
 #   15 s door naar het volgende; per logo in het log ('tv: logo kpn.png geladen' of 'niet gelukt').
 # v1.2.1 — 2026-12-04 — TV: SPOTIFY-toets vervangen door KPN (KPN TV+, Android TV-app
@@ -95,7 +102,7 @@
 # Opbouw: dit bestand bevat alleen de kern (naam, opstarten, substitutions, klok,
 #   letters, LVGL-thema en stijlen); de rest komt uit packages/ en cpp/:
 #   packages/p4-hardware.yaml, packages/braun/<scherm>.yaml,
-#   cpp/rooster_teken.h (rooster + overgang), cpp/thema.h (licht/donker), cpp/bol_flush.h (beeldbuffers + snelle
+#   cpp/bol_braun.h (bol + overgang), cpp/rooster_teken.h (rooster + overgang), cpp/thema.h (licht/donker), cpp/bol_flush.h (beeldbuffers + snelle
 #   flush), cpp/braun.h (toetsen, navigatie, hoes), cpp/parsers.h (HA, Buienradar, MA).
 #   Zet packages/, cpp/ (en display/) naast deze yaml in /config/esphome/.
 #
@@ -133,6 +140,7 @@ esphome:
     - cpp/thema.h
     - cpp/bol_flush.h
     - cpp/rooster_teken.h
+    - cpp/bol_braun.h
   on_boot:
     - priority: -200
       then:
