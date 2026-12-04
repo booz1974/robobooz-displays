@@ -23,8 +23,10 @@ image:
       - lvgl.widget.show: tv_a0_img
       - lvgl.widget.hide: tv_a0_strip
       - lvgl.label.update: {id: tv_a0_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - lambda: 'ESP_LOGI("tv", "logo netflix.png geladen");'
       - script.execute: tv_logo_volgende
     on_error:
+      - lambda: 'ESP_LOGW("tv", "logo netflix.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo1
@@ -39,8 +41,10 @@ image:
       - lvgl.widget.show: tv_a1_img
       - lvgl.widget.hide: tv_a1_strip
       - lvgl.label.update: {id: tv_a1_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - lambda: 'ESP_LOGI("tv", "logo nlziet.png geladen");'
       - script.execute: tv_logo_volgende
     on_error:
+      - lambda: 'ESP_LOGW("tv", "logo nlziet.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo2
@@ -55,8 +59,10 @@ image:
       - lvgl.widget.show: tv_a2_img
       - lvgl.widget.hide: tv_a2_strip
       - lvgl.label.update: {id: tv_a2_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - lambda: 'ESP_LOGI("tv", "logo prime.png geladen");'
       - script.execute: tv_logo_volgende
     on_error:
+      - lambda: 'ESP_LOGW("tv", "logo prime.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo3
@@ -71,8 +77,10 @@ image:
       - lvgl.widget.show: tv_a3_img
       - lvgl.widget.hide: tv_a3_strip
       - lvgl.label.update: {id: tv_a3_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - lambda: 'ESP_LOGI("tv", "logo disney.png geladen");'
       - script.execute: tv_logo_volgende
     on_error:
+      - lambda: 'ESP_LOGW("tv", "logo disney.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo4
@@ -87,8 +95,10 @@ image:
       - lvgl.widget.show: tv_a4_img
       - lvgl.widget.hide: tv_a4_strip
       - lvgl.label.update: {id: tv_a4_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - lambda: 'ESP_LOGI("tv", "logo kpn.png geladen");'
       - script.execute: tv_logo_volgende
     on_error:
+      - lambda: 'ESP_LOGW("tv", "logo kpn.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo5
@@ -103,13 +113,18 @@ image:
       - lvgl.widget.show: tv_a5_img
       - lvgl.widget.hide: tv_a5_strip
       - lvgl.label.update: {id: tv_a5_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
+      - lambda: 'ESP_LOGI("tv", "logo youtube.png geladen");'
       - script.execute: tv_logo_volgende
     on_error:
+      - lambda: 'ESP_LOGW("tv", "logo youtube.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
       - script.execute: tv_logo_volgende
 
 globals:
   - id: tv_logo_i          # welk logo nu geladen wordt (0..5)
     type: int
+    initial_value: "0"
+  - id: tv_logo_t0         # wanneer dat logo begon (na 15 s zonder antwoord: door naar het volgende)
+    type: uint32_t
     initial_value: "0"
 
 interval:
@@ -118,7 +133,16 @@ interval:
     then:
       - lambda: |-
           id(tv_logo_i) = 0;
+          id(tv_logo_t0) = millis();
           id(tvlogo0)->update();
+  # waakhond: blijft een logo hangen (bv. geen echte PNG), na 15 s door naar het volgende
+  - interval: 5s
+    then:
+      - lambda: |-
+          if (id(tv_logo_i) >= 6 || id(tv_logo_t0) == 0) return;
+          if (millis() - id(tv_logo_t0) < 15000) return;
+          ESP_LOGW("tv", "logo %d hangt: door naar het volgende", id(tv_logo_i));
+          id(tv_logo_volgende).execute();
 
 text_sensor:
   # tv-status: on / playing / paused = aan; off / standby / unavailable = uit
@@ -188,7 +212,8 @@ script:
       - lambda: |-
           id(tv_logo_i) += 1;
           online_image::OnlineImage *l[6] = {id(tvlogo0), id(tvlogo1), id(tvlogo2), id(tvlogo3), id(tvlogo4), id(tvlogo5)};
-          if (id(tv_logo_i) < 6) l[id(tv_logo_i)]->update();
+          if (id(tv_logo_i) < 6) { id(tv_logo_t0) = millis(); l[id(tv_logo_i)]->update(); }
+          else id(tv_logo_t0) = 0;
 
   - id: tv_home
     then:

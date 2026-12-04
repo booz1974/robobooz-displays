@@ -3,6 +3,8 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.2.2 — 2026-12-04 — TV-logo's: blijft een logo hangen (bv. geen echte PNG), dan na
+#   15 s door naar het volgende; per logo in het log ('tv: logo kpn.png geladen' of 'niet gelukt').
 # v1.2.1 — 2026-12-04 — TV: SPOTIFY-toets vervangen door KPN (KPN TV+, Android TV-app
 #   com.kpn.kpnandroidtv, groene streep). Logo's nu uit /config/www/robobooz/ (zonder tv/):
 #   netflix.png, nlziet.png, prime.png, disney.png, kpn.png, youtube.png.
