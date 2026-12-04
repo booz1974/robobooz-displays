@@ -127,7 +127,7 @@ number:
     entity_category: config
   - platform: template
     id: n_snelheid
-    name: "Bol draaisnelheid"   # bij 30° buiten; kouder = langzamer (-5° = 1%); met muziek 80% sneller
+    name: "Bol draaisnelheid"   # bij 30° buiten; kouder = langzamer (-5° of kouder = 10%); met muziek 80% sneller
     icon: mdi:rotate-3d-variant
     unit_of_measurement: "°/s"
     min_value: 2

@@ -137,12 +137,12 @@ inline void rb_bol_braun_tekenen() {
   golf += dt / (T * (1.0f - 0.35f * maat_sterk));
   if (golf > 1000.0f) golf -= 1000.0f;
 
-  // snelheid volgt de buitentemperatuur (zoals de eerste bol): -5° of kouder = 1%,
-  // 30° of warmer = 100% van 'Bol draaisnelheid'; met muziek 80% sneller
+  // snelheid volgt de buitentemperatuur: -5° of kouder = 10%, 30° of warmer = 100% van
+  // 'Bol draaisnelheid', daartussen naar verhouding; met muziek 80% sneller
   float snel = n_snelheid->state;       // 'Bol draaisnelheid' (graden per seconde bij 30°)
   if (!(snel >= 1.0f)) snel = 40.0f;
   float tb = weer_t->state, pct = 0.35f;
-  if (!std::isnan(tb)) { pct = 0.01f + (tb + 5.0f) / 35.0f * 0.99f; if (pct < 0.01f) pct = 0.01f; if (pct > 1.0f) pct = 1.0f; }
+  if (!std::isnan(tb)) { pct = 0.10f + (tb + 5.0f) / 35.0f * 0.90f; if (pct < 0.10f) pct = 0.10f; if (pct > 1.0f) pct = 1.0f; }
   hoek += snel * pct * (1.0f + 0.8f * maat_sterk) * 0.01745329f * dt;
   if (hoek > 6.2831853f) hoek -= 6.2831853f;
   const float knik = 0.35f + 0.06f * sinf(t_tot * 0.35f);

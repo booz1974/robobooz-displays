@@ -3,6 +3,8 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.4.1 — 2026-12-04 — bol: bij -5° of kouder draait hij op 10% van 'Bol draaisnelheid' (was 1%),
+#   bij 30° of warmer op 100%, daartussen naar verhouding (bv. 5° = 36%, 15° = 61%).
 # v1.4.0 — 2026-12-04 — rustscherm weer ingedeeld zoals de eerste bol: linksboven STROOM NU
 #   (watt + van het net / terug naar net) en € VANDAAG, rechtsboven BINNEN (temperatuur + doel en
 #   of hij stookt, rood / blauw / grijs), linksonder de klok met de legenda net / zon, rechtsonder
