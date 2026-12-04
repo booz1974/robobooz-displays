@@ -6,13 +6,14 @@
 // Let op: hier vertaalt ESPHome id(...) niet. Schrijf dus wat ESPHome er in een
 // lambda van maakt: een global als naam->value(), al het andere als naam.
 //
-// De bol: ~900 puntjes op een draaiende bol (crème op donker, grafiet op licht thema).
+// De bol: ~900 puntjes op een draaiende bol. De kleur volgt de zon: hoe groter het deel van
+// de stroom dat nu van de zon komt, hoe meer puntjes groen; minder zon = steeds roder.
 // Achter = vager, voor = helderder en groter. Langzaam loopt er een lichtband over de bol:
-// de puntjes daarin lichten oranje op (groen = dat deel van de stroom komt van de zon).
+// de puntjes daarin lichten fel op.
 // Speelt er muziek in de woonkamer, dan:
 //   - draait de bol sneller,
 //   - zwelt hij op elke tel even op (elke 4e tel sterker),
-//   - loopt er op elke tel een oranje band van boven naar beneden over de bol,
+//   - loopt er op elke tel een felle band van boven naar beneden over de bol,
 //   - golft het oppervlak zachtjes, alsof de bol meetrilt.
 // Het display hoort de muziek niet zelf: het tempo is 'Rooster tempo' (BPM) in HA.
 
@@ -173,10 +174,18 @@ inline void rb_bol_braun_tekenen() {
   const float band1 = 1.2f - 2.4f * (golf - floorf(golf));
   const float band2 = -1.15f + 2.3f * tel_fase;
   const float band2_a = maat_sterk * (1.0f - tel_fase * 0.7f) * (eerste ? 1.0f : 0.7f);
+  // Kleur volgt de zon: elk puntje gooit één keer een vaste 'dobbelsteen' (kans 0..1).
+  // Is het aandeel zon in wat het huis nu gebruikt groter dan die kans, dan is het puntje
+  // groen, anders rood. Meer zon = steeds meer groene puntjes, minder zon = steeds roder.
+  // 'Rooster kleurt mee met stroom' uit (of geen P1-meter): crème (licht thema: grafiet).
   auto kleur = [&](int i, float sy, float z2, uint8_t &b, uint8_t &g, uint8_t &r, float &rad) {
     const float diep = (z2 + 1.0f) * 0.5f;                          // 0 achter .. 1 voor
-    // neutraal: crème (donker thema) of grafiet (licht thema), achter vager (naar de pagina toe)
-    const float Nb = licht ? 0x40 : 0xDF, Ng = licht ? 0x3D : 0xE6, Nr = licht ? 0x3B : 0xEB;
+    float Nb, Ng, Nr;
+    const bool groen = kans[i] < zon;
+    if (!kleuren) { Nb = licht ? 0x40 : 0xDF; Ng = licht ? 0x3D : 0xE6; Nr = licht ? 0x3B : 0xEB; }
+    else if (groen) { Nb = licht ? 0x4E : 0x6A; Ng = licht ? 0x9E : 0xBE; Nr = licht ? 0x2C : 0x3D; }   // #3DBE6A
+    else { Nb = licht ? 0x2C : 0x3E; Ng = licht ? 0x34 : 0x4A; Nr = licht ? 0xC8 : 0xE4; }              // #E44A3E
+    // achter vager (naar de paginakleur toe)
     const float zicht = 0.22f + 0.78f * diep;
     float fb = PB + (Nb - PB) * zicht, fg = PG + (Ng - PG) * zicht, fr = PR + (Nr - PR) * zicht;
     rad = pmaat * (0.45f + 0.55f * diep);
@@ -187,8 +196,11 @@ inline void rb_bol_braun_tekenen() {
     if (band2_a > 0.01f) { const float x = (ny - band2) / 0.12f; k = fmaxf(k, band2_a * expf(-x * x)); }
     k *= 0.35f + 0.65f * diep;
     if (k > 0.01f) {
-      const bool groen = kleuren && kans[i] < zon;
-      const float Ab = groen ? 0x6A : 0x1B, Ag = groen ? 0xBE : 0x6A, Ar = groen ? 0x3D : 0xF2;
+      // in de band: neutraal wordt oranje; groen en rood worden fel (lichter van kleur)
+      float Ab, Ag, Ar;
+      if (!kleuren) { Ab = 0x1B; Ag = 0x6A; Ar = 0xF2; }
+      else if (groen) { Ab = 0x9A; Ag = 0xF2; Ar = 0x7A; }
+      else { Ab = 0x5A; Ag = 0x7A; Ar = 0xFF; }
       fb += (Ab - fb) * k; fg += (Ag - fg) * k; fr += (Ar - fr) * k;
       rad *= 1.0f + 0.45f * k;
     }

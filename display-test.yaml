@@ -3,6 +3,9 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.3.1 — 2026-12-04 — bol kleurt mee met de zon: hoe groter het deel van de stroom dat nu
+#   van de zon komt, hoe meer puntjes groen; minder zon = steeds roder. De lichtband maakt
+#   ze fel. 'Rooster kleurt mee met stroom' uit = crème puntjes zoals in v1.3.0.
 # v1.3.0 — 2026-12-04 — rustscherm weer de deeltjesbol, nu in Braun-stijl en met beweging op
 #   de muziek: crème puntjes (licht thema: grafiet) op een draaiende bol, een lichtband die
 #   langzaam over de bol loopt (oranje, groen = stroom van de zon). Met muziek draait hij
