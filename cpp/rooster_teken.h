@@ -26,10 +26,10 @@ inline void rb_rooster_tekenen() {
     return;
   }
 
-  // vaste maten (zie de mockup): plaat rond (360,300), straal 244, ring tot 253
-  constexpr float CX = 360.0f, CY = 300.0f;
+  // vaste maten (zie de mockup): plaat rond (360,340), straal 244, ring tot 253
+  constexpr float CX = 360.0f, CY = 340.0f;
   constexpr float PLAAT = 244.0f, RING = 252.0f, RAND = 253.5f;
-  constexpr int X0 = 106, Y0 = 46, W = 508, H = 508;        // vierkant rond het rooster
+  constexpr int X0 = 106, Y0 = 86, W = 508, H = 508;        // vierkant rond het rooster
   constexpr int RIJ = 720 * 3;
   constexpr int MAXN = 700;
   constexpr float STAP = 17.0f, GAT_MAX = 232.0f, GAT_MIN = 26.0f;

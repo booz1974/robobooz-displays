@@ -51,19 +51,12 @@ inline void rb_knop_stip(lv_obj_t *stip, int straal, float waarde) {
   lv_obj_set_pos(stip, (int32_t) lroundf(mx + cosf(h) * straal - w / 2.0f), (int32_t) lroundf(my + sinf(h) * straal - hh / 2.0f));
 }
 
-// ---- hoes: één download van 250 px (Muziek) en daaruit zelf 156 px voor Thuis maken
-inline void rb_hoes_braun() {
-  hoes_pogingen->value() = 0;
-  const lv_image_dsc_t *src = hoes_groot->get_lv_image_dsc();
-  if (src == nullptr || src->data == nullptr || src->header.cf != LV_COLOR_FORMAT_RGB565 || src->header.w < 8 || src->header.h < 8) return;
-  constexpr int D = 156;
-  static uint16_t *mid = (uint16_t *) heap_caps_malloc(D * D * 2, MALLOC_CAP_SPIRAM);
-  static lv_image_dsc_t dm;
-  if (mid == nullptr) return;
+// ---- hoes: één download van 250 px (Muziek) en daaruit zelf 156 px voor Thuis en 80 px voor
+//      het rustscherm maken (gemiddelde van het blok bronpixels: geen kartels bij het verkleinen)
+inline void rb_hoes_schaal(const lv_image_dsc_t *src, int D, uint16_t *buf, lv_image_dsc_t &dm, lv_obj_t *obj) {
   const int SW = src->header.w, SH = src->header.h;
   const int ss = src->header.stride ? src->header.stride / 2 : SW;
   const uint16_t *sp = (const uint16_t *) src->data;
-  // gemiddelde van het blok bronpixels per doelpixel (geen kartels bij het verkleinen)
   for (int y = 0; y < D; y++) {
     const int y0 = y * SH / D, y1 = std::max(y0 + 1, (y + 1) * SH / D);
     for (int x = 0; x < D; x++) {
@@ -74,17 +67,27 @@ inline void rb_hoes_braun() {
           const uint16_t c = sp[yy * ss + xx];
           r += c >> 11; g += (c >> 5) & 0x3F; b += c & 0x1F; n++;
         }
-      mid[y * D + x] = (uint16_t) (((r / n) << 11) | ((g / n) << 5) | (b / n));
+      buf[y * D + x] = (uint16_t) (((r / n) << 11) | ((g / n) << 5) | (b / n));
     }
   }
-  lv_obj_t *obj = (lv_obj_t *) th_hoes_img;
   lv_image_set_src(obj, (const void *) nullptr);   // eerst los, zodat LVGL de nieuwe inhoud zeker tekent
   memset(&dm, 0, sizeof(dm));
   dm.header.magic = LV_IMAGE_HEADER_MAGIC;
   dm.header.cf = LV_COLOR_FORMAT_RGB565;
   dm.header.w = D; dm.header.h = D; dm.header.stride = D * 2;
-  dm.data = (const uint8_t *) mid; dm.data_size = D * D * 2;
+  dm.data = (const uint8_t *) buf; dm.data_size = D * D * 2;
   lv_image_set_src(obj, &dm);
   lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
   lv_obj_invalidate(obj);
+}
+
+inline void rb_hoes_braun() {
+  hoes_pogingen->value() = 0;
+  const lv_image_dsc_t *src = hoes_groot->get_lv_image_dsc();
+  if (src == nullptr || src->data == nullptr || src->header.cf != LV_COLOR_FORMAT_RGB565 || src->header.w < 8 || src->header.h < 8) return;
+  static uint16_t *mid = (uint16_t *) heap_caps_malloc(156 * 156 * 2, MALLOC_CAP_SPIRAM);
+  static uint16_t *klein = (uint16_t *) heap_caps_malloc(80 * 80 * 2, MALLOC_CAP_SPIRAM);
+  static lv_image_dsc_t dm, dk;
+  if (mid != nullptr) rb_hoes_schaal(src, 156, mid, dm, (lv_obj_t *) th_hoes_img);     // Thuis
+  if (klein != nullptr) rb_hoes_schaal(src, 80, klein, dk, (lv_obj_t *) rs_hoes_img);  // rustscherm
 }

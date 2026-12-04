@@ -3,6 +3,15 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.4.0 — 2026-12-04 — rustscherm weer ingedeeld zoals de eerste bol: linksboven STROOM NU
+#   (watt + van het net / terug naar net) en € VANDAAG, rechtsboven BINNEN (temperatuur + doel en
+#   of hij stookt, rood / blauw / grijs), linksonder de klok met de legenda net / zon, rechtsonder
+#   wat er speelt (NU SPEELT · speler, titel, artiest en de hoes; anders 'tik om te openen').
+#   Bol en rooster 40 px lager (midden 360,340). De LCD-strook, de datum en BUITEN zijn weg van
+#   het rustscherm. Tik: linksboven/legenda = Weer (stroom), rechtsboven = Klimaat,
+#   muziek = Muziek, verder Thuis.
+#   Thuis, thermostaat-tegel: bewegende puntjes achter de tekst: blauwe sneeuw = aan maar stookt
+#   niet, rode vlam (stijgt en flakkert) = stookt, uit = geen puntjes.
 # v1.3.5 — 2026-12-04 — bol: het dunne lijntje om de bol is weg (alleen de paginakleur erachter).
 # v1.3.4 — 2026-12-04 — TV-logo's blijven staan: een logo dat binnen is wordt niet meer elk uur
 #   opnieuw gedownload (dan gooide het display het oude plaatje eerst weg, en bij een groot

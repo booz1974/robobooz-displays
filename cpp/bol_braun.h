@@ -33,9 +33,9 @@ inline void rb_bol_braun_tekenen() {
     return;
   }
 
-  // zelfde vierkant als het rooster: midden (360,300)
-  constexpr float CX = 360.0f, CY = 300.0f, R = 212.0f, RING = 246.0f;   // RING: buitenkant van de maanbaan
-  constexpr int X0 = 106, Y0 = 46, W = 508, H = 508;
+  // zelfde vierkant als het rooster: midden (360,340)
+  constexpr float CX = 360.0f, CY = 340.0f, R = 212.0f, RING = 246.0f;   // RING: buitenkant van de maanbaan
+  constexpr int X0 = 106, Y0 = 86, W = 508, H = 508;        // vierkant 106..613 x 86..593
   constexpr int RIJ = 720 * 3;
   constexpr int MAXN = 1500;
 

@@ -5,6 +5,9 @@
 # =====================================================================
 
 globals:
+  - id: cl_anim            # 0 = verwarming uit, 1 = aan maar stookt niet (sneeuw), 2 = stookt (vlam)
+    type: int
+    initial_value: "0"
   - id: cl_doel_lok        # doeltemperatuur zoals op het scherm (vóór verzenden)
     type: float
     initial_value: "-1"
@@ -50,6 +53,7 @@ script:
           bool stookt = id(cl_actie).state == "heating";
           bool eco = id(cl_preset).state == "eco";
           const char *wat = stookt ? "stookt" : (aan ? "op temperatuur" : "verwarming uit");
+          id(cl_anim) = stookt ? 2 : (aan ? 1 : 0);   // puntjes op Thuis: vlam / sneeuw / uit
           const uint32_t ledkleur = stookt ? RB_ORANJE : (aan ? 0x4C8DFF : 0x5A5D61);
           std::string c = fmt(cur, true), d = fmt(doel, true), d0 = fmt(doel, false);
           // Thuis en rustscherm
@@ -58,6 +62,13 @@ script:
           lv_label_set_text(id(th_kl_txt), wat);
           lv_obj_set_style_bg_color(id(th_kl_led), lv_color_hex(ledkleur), 0);
           lv_label_set_text(id(rs_binnen), c.c_str());
+          {
+            std::string bt = "doel " + d + " · " + (stookt ? "stookt" : (aan ? "stookt niet" : "verwarming uit"));
+            lv_label_set_text(id(rs_kl_txt), bt.c_str());
+            const bool L = rb_licht_nu;
+            lv_obj_set_style_text_color(id(rs_kl_txt), lv_color_hex(stookt ? (L ? 0xC0402A : 0xFF8A6A)
+                                                                           : (aan ? (L ? 0x2F64C8 : 0x8FB4FF) : (L ? 0x6B665D : 0xC9C4BA))), 0);
+          }
           // knoppen: 15..25 graden over de hele draai
           const float knop = std::isnan(doel) ? NAN : (doel - 15.0f) / 10.0f;
           rb_knop_stip(id(th_kl_stip), 24, knop);

@@ -19,7 +19,7 @@ globals:
     initial_value: "360"
   - id: bol_ty
     type: int
-    initial_value: "300"
+    initial_value: "340"
   - id: bol_vangen
     type: bool
     initial_value: "false"
@@ -266,7 +266,6 @@ interval:
               char dat[40];
               snprintf(dat, sizeof(dat), "%s %d %s", dagen[t.day_of_week - 1], t.day_of_month, maanden[t.month - 1]);
               lv_label_set_text(id(th_datum), dat);
-              lv_label_set_text(id(rs_datum), dat);
               id(afval_render).execute();      // 'morgen' wordt 'vandaag' na middernacht
             }
           }
@@ -279,52 +278,61 @@ interval:
 
 lvgl:
   pages:
-    # ======== 0 · rustscherm (bol of rooster tekent zelf in het vierkant 106..613 x 46..553)
+    # ======== 0 · rustscherm (bol of rooster tekent zelf in het vierkant 106..613 x 86..593)
+    # Indeling zoals de eerste bol (v0.9): linksboven stroom nu en kosten vandaag, rechtsboven
+    # de thermostaat, linksonder de klok met de kleurenlegenda, rechtsonder wat er speelt.
+    # Bovenin blijft alles boven y 86 en onderin onder y 594 (daar tekent de bol of het rooster).
     - id: page_bol
       scrollable: false   # een kleine vingerbeweging mag geen veeg worden
       bg_color: ${c_pagina}
       bg_opa: COVER
       text_color: ${c_lcd_tekst}
       widgets:
-        - obj: {x: 28, y: 22, width: 8, height: 8, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false}
-        - label: {x: 46, y: 19, text: "ROBOBOOZ · DE SCHOLEKSTER", styles: st_lbl, text_font: f_key, text_color: 0xE9E4DA}
-        - label: {x: -28, y: 19, align: TOP_RIGHT, text: "WOONKAMER · 720", styles: st_lbl, text_font: f_key, text_color: 0xE9E4DA}
-        - label: {id: lbl_meet, y: 562, align: TOP_MID, text: "", styles: st_lbl, text_color: 0x7FB27F, hidden: true}
-        # LCD links: datum en klok
+        # ---- stroom nu (linksboven)
+        - label: {x: 36, y: 16, text: "STROOM NU", styles: st_lbl, text_font: f_key, text_color: 0xE6E1D8}
+        - label: {id: rs_stroom, x: 36, y: 32, width: 168, long_mode: CLIP, text: "-- W", text_font: f_m28, text_color: 0xF4F0E8}
+        - label: {id: rs_str_sub, x: 36, y: 64, width: 168, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xC9C4BA}
+        # ---- kosten vandaag (tweede kolom, zelfde opbouw)
+        - label: {x: 206, y: 16, text: "€ VANDAAG", styles: st_lbl, text_font: f_key, text_color: 0xE6E1D8}
+        - label: {id: rs_kosten, x: 206, y: 32, width: 140, long_mode: CLIP, text: "-", text_font: f_m28, text_color: 0xF4F0E8}
+        # ---- thermostaat (rechtsboven)
+        - label: {x: -36, y: 16, align: TOP_RIGHT, text: "BINNEN", styles: st_lbl, text_font: f_key, text_color: 0xE6E1D8}
+        - label: {id: rs_binnen, x: -36, y: 32, align: TOP_RIGHT, text: "--°", text_font: f_m28, text_color: 0xF4F0E8}
+        - label: {id: rs_kl_txt, x: -36, y: 64, align: TOP_RIGHT, width: 300, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xC9C4BA}
+        - label: {id: lbl_meet, y: 4, align: TOP_MID, text: "", styles: st_lbl, text_color: 0x7FB27F, hidden: true}
+        # ---- klok (linksonder) met de legenda van de kleuren eronder
+        - label: {id: lbl_tijd, x: 32, y: 602, text: "--:--", text_font: f_m64, text_color: 0xF4F0E8}
+        - obj: {x: 38, y: 685, width: 10, height: 10, radius: 600, bg_color: 0xE44A3E, bg_opa: COVER, border_width: 0, clickable: false}
+        - label: {x: 56, y: 681, text: "net", text_font: f_t15, text_color: 0xC9C4BA}
+        - obj: {x: 104, y: 685, width: 10, height: 10, radius: 600, bg_color: 0x3DBE6A, bg_opa: COVER, border_width: 0, clickable: false}
+        - label: {x: 122, y: 681, text: "zon / terug", text_font: f_t15, text_color: 0xC9C4BA}
+        - label: {id: rs_tik, x: -36, y: -28, align: BOTTOM_RIGHT, text: "tik om te openen", text_font: f_t15, text_color: 0xC9C4BA}
+        # ---- muziek in de woonkamer: strook rechtsonder (alleen als er iets speelt)
         - obj:
-            x: 28
-            y: 582
-            width: 236
-            height: 112
-            styles: st_lcd
+            id: rs_strook
+            x: 300
+            y: 604
+            width: 392
+            height: 96
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
             clickable: false
+            hidden: true
             widgets:
-              - label: {id: rs_datum, x: 20, y: 16, width: 200, long_mode: DOT, text: "", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
-              - label: {id: lbl_tijd, x: 18, y: 36, text: "--:--", text_font: f_m64, text_color: 0xFFFFFF}
-        # LCD rechts: binnen, buiten, stroom en wat er speelt
-        - obj:
-            x: 280
-            y: 582
-            width: 412
-            height: 112
-            styles: st_lcd
-            clickable: false
-            widgets:
-              - label: {x: 20, y: 14, text: "BINNEN", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
-              - label: {x: 112, y: 14, text: "BUITEN", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
-              - label: {x: 204, y: 14, text: "STROOM", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
-              - label: {x: 308, y: 14, text: "€ VANDAAG", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
-              - label: {id: rs_binnen, x: 20, y: 34, text: "--°", text_font: f_m28, text_color: 0xFFFFFF}
-              - label: {id: rs_buiten, x: 112, y: 34, text: "--°", text_font: f_m28, text_color: 0xFFFFFF}
-              - label: {id: rs_stroom, x: 204, y: 34, width: 98, long_mode: CLIP, text: "-- W", text_font: f_m28, text_color: 0xFFB27A}
-              - label: {id: rs_kosten, x: 308, y: 34, width: 90, long_mode: CLIP, text: "-", text_font: f_m28, text_color: 0xFFB27A}
-              - label: {id: rs_muziek, x: 20, y: 76, width: 372, long_mode: DOT, text: "tik om te openen", text_font: f_t15, text_color: 0xF2EEE6}
-        # tik waar dan ook = de gaatjes spatten uiteen vanaf de vinger
+              - label: {id: rs_mz_status, x: 0, y: 4, width: 296, text_align: RIGHT, long_mode: DOT, text: "", styles: st_lbl, text_font: f_key, text_color: 0xE6E1D8}
+              - label: {id: rs_mz_titel, x: 0, y: 22, width: 296, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_t22, text_color: 0xF4F0E8}
+              - label: {id: rs_mz_artiest, x: 0, y: 54, width: 296, text_align: RIGHT, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xE8E4DC}
+              - obj: {x: 308, y: 4, width: 84, height: 84, radius: 4, bg_color: 0x2E3033, bg_opa: COVER, border_width: 0, clickable: false}
+              - image: {id: rs_hoes_img, x: 310, y: 6, src: hoes_groot, hidden: true}
+        # tik waar dan ook = uiteenspatten vanaf de vinger
         - obj:
             x: 0
             y: 0
             width: 720
             height: 720
+            bg_opa: TRANSP
+            border_width: 0
             on_press:
               - lambda: |-
                   if (id(bol_fase) != 0) return;
@@ -332,12 +340,12 @@ lvgl:
                   lv_indev_get_point(lv_indev_active(), &p);
                   id(bol_tx) = p.x;
                   id(bol_ty) = p.y;
-                  // LCD onderin: binnen -> Klimaat, buiten / stroom / kosten -> Weer, muziekregel -> Muziek
+                  // stroom / kosten linksboven en de legenda linksonder -> Weer (stroom),
+                  // thermostaat rechtsboven -> Klimaat, muziek rechtsonder -> Muziek, verder -> Thuis
                   int doel = id(page_thuis)->index;
-                  if (p.y > 570 && p.x > 270) {
-                    if (id(mz_speelt) && p.y > 655) doel = id(page_muziek)->index;
-                    else if (p.x < 388) doel = id(page_klimaat)->index;
-                    else doel = id(page_weer)->index;
-                  }
+                  if (p.y < 100 && p.x < 360) doel = id(page_weer)->index;
+                  else if (p.y > 670 && p.x < 260) doel = id(page_weer)->index;
+                  else if (p.y < 100 && p.x > 400) doel = id(page_klimaat)->index;
+                  else if (id(mz_speelt) && p.y > 594 && p.x > 300) doel = id(page_muziek)->index;
                   id(bol_doel) = doel;
                   id(bol_fase) = 4;

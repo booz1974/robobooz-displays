@@ -193,7 +193,6 @@ script:
           lv_label_set_text(id(th_wr_temp), g0.c_str());
           lv_label_set_text(id(th_wr_ic), ic);
           lv_obj_set_style_text_color(id(th_wr_ic), lv_color_hex(accent), 0);
-          lv_label_set_text(id(rs_buiten), g0.c_str());
           lv_label_set_text(id(kl_buiten), g0.c_str());
           lv_label_set_text(id(wr_temp), g1.c_str());
           lv_label_set_text(id(wr_ic), ic);
@@ -329,7 +328,10 @@ script:
             if (p1 >= 0) snprintf(r, sizeof(r), "van het net"); else snprintf(r, sizeof(r), "terug naar net");
           } else { snprintf(w, sizeof(w), "-- W"); snprintf(m, sizeof(m), "-- W"); r[0] = 0; }
           lv_label_set_text(id(rs_stroom), w);
-          lv_obj_set_style_text_color(id(rs_stroom), lv_color_hex(ok && p1 < 0 ? 0x7FD08A : 0xFFB27A), 0);
+          lv_label_set_text(id(rs_str_sub), r);
+          // rustscherm: terugleveren groen, van het net oranje (donkerder op het lichte thema)
+          lv_obj_set_style_text_color(id(rs_stroom), lv_color_hex(ok && p1 < 0 ? (rb_licht_nu ? 0x2E8B4A : 0x7FD08A)
+                                                                                : (rb_licht_nu ? 0xC2521A : 0xFFB27A)), 0);
           lv_label_set_text(id(th_rij_str), w);
           lv_label_set_text(id(th_rij_str_naam), r);
           lv_label_set_text(id(en_meter_w), m);

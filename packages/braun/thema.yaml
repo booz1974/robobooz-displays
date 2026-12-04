@@ -53,6 +53,9 @@ script:
           std::string t = k == "Licht" ? "THEMA · LICHT" : (k == "Donker" ? "THEMA · DONKER" :
                           std::string("THEMA · AUTO (") + (licht ? "LICHT)" : "DONKER)"));
           lv_label_set_text(id(th_thema), t.c_str());
+      # kleuren die in code gezet worden (stroom, thermostaat op het rustscherm) opnieuw
+      - script.execute: str_render
+      - script.execute: cl_render
 
   # klok op Thuis vasthouden: Automatisch -> Licht -> Donker -> Automatisch
   - id: thema_volgende

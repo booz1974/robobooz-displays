@@ -46,6 +46,53 @@ script:
           lv_label_set_text(id(th_af2_naam), naam);
           zet(id(th_af2), d);
 
+interval:
+  # ---- thermostaat-tegel: blauwe sneeuw (aan, stookt niet) of rode vlam (stookt); uit = niets
+  - interval: 80ms
+    then:
+      - lambda: |-
+          if (id(bol_fase) != 2 || !id(page_thuis)->is_showing()) return;
+          static int vorige = -1;
+          const int stand = id(cl_anim);
+          lv_obj_t *p[16] = {id(th_pt0), id(th_pt1), id(th_pt2), id(th_pt3), id(th_pt4), id(th_pt5), id(th_pt6), id(th_pt7), id(th_pt8), id(th_pt9), id(th_pt10), id(th_pt11), id(th_pt12), id(th_pt13), id(th_pt14), id(th_pt15)};
+          if (stand == 0) {
+            if (vorige != 0) for (auto *o : p) lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
+            vorige = 0;
+            return;
+          }
+          vorige = stand;
+          constexpr float W = 196.0f, H = 192.0f;
+          const float t = millis() / 1000.0f;
+          for (int k = 0; k < 16; k++) {
+            const float f = (k * 0.6180339f) - floorf(k * 0.6180339f);   // gelijk verspreid
+            const float g = (k * 0.7548777f) - floorf(k * 0.7548777f);
+            float x, y, opa, sz;
+            uint32_t kleur;
+            if (stand == 2) {                  // vlam: van onderen omhoog, flakkerend, rood -> oranje -> weg
+              float u = t * (0.28f + 0.22f * g) + f;
+              u -= floorf(u);
+              sz = 6.0f - 3.0f * u;
+              x = 10.0f + f * (W - 20.0f) + sinf(t * 5.0f + k * 2.1f) * (2.0f + 4.0f * u);
+              y = (H - 8.0f) * (1.0f - u);
+              opa = (1.0f - u) * (0.75f + 0.25f * sinf(t * 11.0f + k));
+              kleur = u < 0.45f ? 0xF0503C : 0xF2892B;
+            } else {                           // sneeuw: langzaam naar beneden, licht heen en weer
+              float u = t * (0.06f + 0.05f * g) + f;
+              u -= floorf(u);
+              sz = 3.0f + 3.0f * g;
+              x = 8.0f + f * (W - 16.0f) + sinf(t * 0.9f + k * 1.3f) * 6.0f;
+              y = -6.0f + (H + 6.0f) * u;
+              opa = 0.85f * (u < 0.1f ? u / 0.1f : (u > 0.85f ? (1.0f - u) / 0.15f : 1.0f));
+              kleur = 0x7FB0FF;
+            }
+            if (opa < 0.0f) opa = 0.0f;
+            lv_obj_set_size(p[k], (int32_t) sz, (int32_t) sz);
+            lv_obj_set_pos(p[k], (int32_t) x, (int32_t) y);
+            lv_obj_set_style_bg_color(p[k], lv_color_hex(kleur), 0);
+            lv_obj_set_style_bg_opa(p[k], (lv_opa_t) (opa * 200.0f), 0);   // iets doorzichtig: tekst blijft leesbaar
+          }
+
+
 lvgl:
   pages:
     # ======== 1 · Thuis (woonkamer)
@@ -348,6 +395,35 @@ lvgl:
               - lvgl.page.show: page_klimaat
               - lambda: 'rb_nav("page_klimaat");'
             widgets:
+              # puntjes achter de inhoud: blauwe sneeuw = aan maar stookt niet, rode vlam = stookt
+              - obj:
+                  x: 0
+                  y: 0
+                  width: 196
+                  height: 192
+                  bg_opa: TRANSP
+                  border_width: 0
+                  pad_all: 0
+                  radius: 0
+                  clickable: false
+                  scrollable: false
+                  widgets:
+                    - obj: {id: th_pt0, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt1, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt2, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt3, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt4, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt5, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt6, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt7, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt8, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt9, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt10, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt11, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt12, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt13, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt14, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
+                    - obj: {id: th_pt15, x: 0, y: 0, width: 5, height: 5, radius: 600, bg_color: 0x4C8DFF, bg_opa: TRANSP, border_width: 0, clickable: false}
               - label: {x: 16, y: 14, text: "KLIMAAT", styles: st_lbl}
               - obj:
                   x: 16

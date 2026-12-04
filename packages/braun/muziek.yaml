@@ -113,12 +113,17 @@ script:
             lv_label_set_text(id(fav_vol_lbl), n);
           }
 
-          // rustscherm: muziekregel in de LCD-strook
-          if (speelt || s == "paused") {
-            std::string r = std::string(speelt ? "> " : "|| ") + (ti.empty() ? "" : ti) + (ar.empty() ? "" : " — " + ar);
-            lv_label_set_text(id(rs_muziek), r.c_str());
+          // rustscherm: strook rechtsonder als er muziek speelt (zoals de eerste bol)
+          if (speelt) {
+            std::string bs = std::string("NU SPEELT · ") + naam[pick];
+            lv_label_set_text(id(rs_mz_status), bs.c_str());
+            lv_label_set_text(id(rs_mz_titel), ti.c_str());
+            lv_label_set_text(id(rs_mz_artiest), ar.c_str());
+            lv_obj_remove_flag(id(rs_strook), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_add_flag(id(rs_tik), LV_OBJ_FLAG_HIDDEN);
           } else {
-            lv_label_set_text(id(rs_muziek), "tik om te openen");
+            lv_obj_add_flag(id(rs_strook), LV_OBJ_FLAG_HIDDEN);
+            lv_obj_remove_flag(id(rs_tik), LV_OBJ_FLAG_HIDDEN);
           }
 
           // hoes: HA geeft al de juiste (Music Assistant, iTunes 400x400 bij radio, Commercial Break bij
@@ -129,6 +134,7 @@ script:
             if (u.empty()) {
               lv_obj_add_flag((lv_obj_t *) id(th_hoes_img), LV_OBJ_FLAG_HIDDEN);
               lv_obj_add_flag((lv_obj_t *) id(mz_hoes_img), LV_OBJ_FLAG_HIDDEN);
+              lv_obj_add_flag((lv_obj_t *) id(rs_hoes_img), LV_OBJ_FLAG_HIDDEN);
             } else {
               id(hoes_pogingen) = 0;
               id(hoes_groot)->set_url(u);
@@ -148,7 +154,7 @@ script:
             - delay: !lambda 'return id(hoes_pogingen) == 1 ? 3000 : 10000;'
             - lambda: 'id(hoes_groot)->update();'
           else:
-            - lvgl.widget.hide: [mz_hoes_img, th_hoes_img]
+            - lvgl.widget.hide: [mz_hoes_img, th_hoes_img, rs_hoes_img]
 
   # ---- spelertoets: de muziek naar speler k (0 = woonkamer totaal, 1 = eettafel, 2 = woonkamer)
   #      speelt er iets op een andere speler, dan gaat die wachtrij hierheen (Music Assistant
