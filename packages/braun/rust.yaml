@@ -245,11 +245,13 @@ lvgl:
             clickable: false
             widgets:
               - label: {x: 20, y: 14, text: "BINNEN", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
-              - label: {x: 150, y: 14, text: "BUITEN", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
-              - label: {x: 270, y: 14, text: "STROOM", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
+              - label: {x: 112, y: 14, text: "BUITEN", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
+              - label: {x: 204, y: 14, text: "STROOM", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
+              - label: {x: 308, y: 14, text: "€ VANDAAG", styles: st_lcdlbl, text_font: f_key, text_color: 0xDCE6F0}
               - label: {id: rs_binnen, x: 20, y: 34, text: "--°", text_font: f_m28, text_color: 0xFFFFFF}
-              - label: {id: rs_buiten, x: 150, y: 34, text: "--°", text_font: f_m28, text_color: 0xFFFFFF}
-              - label: {id: rs_stroom, x: 270, y: 34, width: 130, long_mode: CLIP, text: "-- W", text_font: f_m28, text_color: 0xFFB27A}
+              - label: {id: rs_buiten, x: 112, y: 34, text: "--°", text_font: f_m28, text_color: 0xFFFFFF}
+              - label: {id: rs_stroom, x: 204, y: 34, width: 98, long_mode: CLIP, text: "-- W", text_font: f_m28, text_color: 0xFFB27A}
+              - label: {id: rs_kosten, x: 308, y: 34, width: 90, long_mode: CLIP, text: "-", text_font: f_m28, text_color: 0xFFB27A}
               - label: {id: rs_muziek, x: 20, y: 76, width: 372, long_mode: DOT, text: "tik om te openen", text_font: f_t15, text_color: 0xF2EEE6}
         # tik waar dan ook = de gaatjes spatten uiteen vanaf de vinger
         - obj:
@@ -264,11 +266,11 @@ lvgl:
                   lv_indev_get_point(lv_indev_active(), &p);
                   id(bol_tx) = p.x;
                   id(bol_ty) = p.y;
-                  // LCD onderin: binnen -> Klimaat, buiten / stroom -> Weer, muziekregel -> Muziek
+                  // LCD onderin: binnen -> Klimaat, buiten / stroom / kosten -> Weer, muziekregel -> Muziek
                   int doel = id(page_thuis)->index;
                   if (p.y > 570 && p.x > 270) {
                     if (id(mz_speelt) && p.y > 655) doel = id(page_muziek)->index;
-                    else if (p.x < 420) doel = id(page_klimaat)->index;
+                    else if (p.x < 388) doel = id(page_klimaat)->index;
                     else doel = id(page_weer)->index;
                   }
                   id(bol_doel) = doel;

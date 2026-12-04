@@ -10,7 +10,10 @@
 #   Rooster: klopt met muziek op de maat (ring van het midden naar buiten op elke tel, elke
 #   4e tel sterker, knopje pulseert). Het display hoort de muziek niet zelf: tempo via
 #   'Rooster tempo' (BPM, standaard 118) in HA.
-#   Rustscherm: tekst duidelijker (labels groter en lichter, klok en waarden wit, muziekregel groter).
+#   Rustscherm: tekst duidelijker (labels groter en lichter, klok en waarden wit, muziekregel groter),
+#     en een vierde vak '€ VANDAAG' met de energiekosten van vandaag (tik = Weer & stroom).
+#   Weer: eurobedragen zonder €-teken in de cijfers (Share Tech Mono heeft geen €); het € staat
+#     in het label erboven.
 # v1.0.1 — 2026-12-04 — crash opgelost: de naald van de stroommeter (Weer) werd via een
 #   verkeerde omzetting aangestuurd (een lijn is in ESPHome een omhulsel om het LVGL-object).
 #   Bij de eerste stroomwaarde uit HA liep het display vast en zette de ESP32 de vorige

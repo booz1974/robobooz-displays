@@ -364,11 +364,13 @@ script:
             return b;
           };
           auto zet = [](lv_obj_t *l, const std::string &t) { lv_label_set_text(l, t.c_str()); };
-          zet(id(en_d_tot), fmt(id(en_v)[2], "€ %.2f"));
+          // (het cijferlettertype heeft geen €-teken: dat staat in het label erboven)
+          zet(id(en_d_tot), fmt(id(en_v)[2], "%.2f"));
+          zet(id(rs_kosten), fmt(id(en_v)[2], "%.2f"));
           zet(id(en_m_tot), "maand " + fmt(id(en_v)[3], "€ %.2f"));
           zet(id(en_d_imp), fmt(id(en_v)[10], "%.1f kWh"));
           zet(id(en_d_exp), "terug " + fmt(id(en_v)[11], "%.1f kWh") + " · zon " + fmt(id(en_v)[8], "%.1f kWh"));
-          zet(id(en_d_gas), fmt(id(en_v)[6], "€ %.2f"));
+          zet(id(en_d_gas), fmt(id(en_v)[6], "%.2f"));
           float w = id(en_v)[14];
           zet(id(en_d_water), "water " + (std::isnan(w) ? std::string("-") : fmt(w * 1000.0f, "%.0f L")) + " · bespaard " + fmt(id(en_v)[9], "€ %.2f"));
 
@@ -651,7 +653,7 @@ lvgl:
                   height: 115
                   styles: st_lcd
                   widgets:
-                    - label: {x: 14, y: 14, text: "KOSTEN VANDAAG", styles: st_lcdlbl}
+                    - label: {x: 14, y: 14, text: "KOSTEN VANDAAG €", styles: st_lcdlbl}
                     - label: {id: en_d_tot, x: 14, y: 36, width: 140, long_mode: CLIP, text: "-", text_font: f_m28, text_color: 0xFFB27A}
                     - label: {id: en_m_tot, x: 14, y: 74, width: 140, height: 34, long_mode: WRAP, text: "", text_font: f_t13, text_color: 0xC9D3DE}
               - obj:
@@ -671,7 +673,7 @@ lvgl:
                   height: 115
                   styles: st_lcd
                   widgets:
-                    - label: {x: 14, y: 14, text: "GAS VANDAAG", styles: st_lcdlbl}
+                    - label: {x: 14, y: 14, text: "GAS VANDAAG €", styles: st_lcdlbl}
                     - label: {id: en_d_gas, x: 14, y: 36, width: 140, long_mode: CLIP, text: "-", text_font: f_m28}
                     - label: {id: en_d_water, x: 14, y: 74, width: 140, height: 34, long_mode: WRAP, text: "", text_font: f_t13, text_color: 0xC9D3DE}
 
