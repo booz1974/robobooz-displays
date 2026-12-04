@@ -157,7 +157,7 @@ lvgl:
               - obj: {x: 188, y: 22, width: 7, height: 7, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false}
               - label: {id: th_status, x: 202, y: 20, width: 216, long_mode: DOT, text: "", styles: st_lbl}
               - label: {id: th_titel, x: 188, y: 42, width: 230, height: 56, long_mode: DOT, text: "", text_font: f_t22}
-              - label: {id: th_artiest, x: 188, y: 104, width: 230, height: 40, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xC4BFB5}
+              - label: {id: th_artiest, x: 188, y: 104, width: 230, height: 40, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xDDD8CF}
               - obj: {x: 16, y: 188, width: 402, height: 1, bg_color: 0x34373A, bg_opa: COVER, clickable: false}
               - label: {x: 16, y: 204, text: "SPELER", styles: st_lbl}
               - label: {x: 160, y: 204, text: "VOL", styles: st_lbl}
@@ -165,7 +165,7 @@ lvgl:
               - label: {id: th_speler, x: 16, y: 226, width: 136, long_mode: DOT, text: "-", text_font: f_t15}
               - label: {id: th_vol_lbl, x: 160, y: 223, text: "-", text_font: f_m20}
               - label: {id: th_st, x: 260, y: 226, width: 150, long_mode: DOT, text: "-", text_font: f_t15}
-              - label: {x: 16, y: 266, text: "tik = muziek", text_font: f_t13, text_color: 0x6F6B63}
+              - label: {x: 16, y: 266, text: "tik = muziek", text_font: f_t13, text_color: 0xB5B0A6}
         # ---- LCD: klok (tik = rustscherm), binnen / buiten, weer
         - button:
             x: 466
@@ -186,8 +186,8 @@ lvgl:
               - label: {x: 120, y: 126, text: "BUITEN", styles: st_lcdlbl}
               - label: {id: th_kl_temp, x: 20, y: 144, text: "--°", text_font: f_m28}
               - label: {id: th_wr_temp, x: 120, y: 144, text: "--°", text_font: f_m28}
-              - label: {id: th_wr_ic, x: 18, y: 192, text: "${w_cloudy}", text_font: i34, text_color: 0xC9D3DE}
-              - label: {id: th_wr_txt, x: 62, y: 192, width: 156, height: 92, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+              - label: {id: th_wr_ic, x: 18, y: 192, text: "${w_cloudy}", text_font: i34, text_color: 0xE2E9F0}
+              - label: {id: th_wr_txt, x: 62, y: 192, width: 156, height: 92, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xE2E9F0}
         # ---- snelkeuze
         - label: {x: 18, y: 392, text: "SNELKEUZE", styles: st_lbl}
         - button:
@@ -227,7 +227,7 @@ lvgl:
                     - obj: {id: th_lp13, x: 50, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
                     - obj: {id: th_lp14, x: 60, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
                     - obj: {id: th_lp15, x: 70, y: 10, width: 7, height: 7, radius: 600, bg_color: 0xB9B3A7, bg_opa: COVER, clickable: false}
-              - label: {id: th_lamp_lbl, align: TOP_MID, y: 63, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+              - label: {id: th_lamp_lbl, align: TOP_MID, y: 63, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
             id: th_sfeer
             x: 156
@@ -240,7 +240,7 @@ lvgl:
             widgets:
               - obj: {styles: st_led, align: TOP_MID, y: 10, clickable: false}
               - label: {align: TOP_MID, y: 28, text: "SFEER"}
-              - label: {id: th_rij_sfeer, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "kies", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+              - label: {id: th_rij_sfeer, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "kies", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
             id: th_tv
             x: 294
@@ -253,7 +253,7 @@ lvgl:
             widgets:
               - obj: {id: th_tv_led, styles: st_led, align: TOP_MID, y: 10, clickable: false}
               - label: {align: TOP_MID, y: 28, text: "TV"}
-              - label: {id: th_tv_lbl, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+              - label: {id: th_tv_lbl, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
             id: th_zw
             x: 432
@@ -266,7 +266,7 @@ lvgl:
             widgets:
               - obj: {id: th_zw_led, styles: st_led, align: TOP_MID, y: 10, clickable: false}
               - label: {align: TOP_MID, y: 28, text: "ZONWERING"}
-              - label: {id: th_rij_zw, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+              - label: {id: th_rij_zw, align: TOP_MID, y: 52, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
             id: th_str
             x: 570
@@ -280,7 +280,7 @@ lvgl:
             widgets:
               - label: {align: TOP_MID, y: 12, text: "STROOM"}
               - label: {id: th_rij_str, align: TOP_MID, y: 30, text: "-- W", text_font: f_m20, text_letter_space: 0}
-              - label: {id: th_rij_str_naam, align: TOP_MID, y: 58, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t13, text_letter_space: 0}
+              - label: {id: th_rij_str_naam, align: TOP_MID, y: 58, width: 120, text_align: CENTER, long_mode: DOT, text: "", text_font: f_t15, text_letter_space: 0}
         # ---- afvalrooster
         - obj:
             x: 18
@@ -346,4 +346,4 @@ lvgl:
               - label: {x: 104, y: 58, text: "DOEL", styles: st_lbl}
               - label: {id: th_kl_doel, x: 104, y: 76, text: "--°", text_font: f_m28}
               - obj: {id: th_kl_led, x: 16, y: 146, width: 9, height: 9, radius: 600, bg_color: 0x5A5D61, bg_opa: COVER, clickable: false}
-              - label: {id: th_kl_txt, x: 32, y: 142, width: 150, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xC4BFB5}
+              - label: {id: th_kl_txt, x: 32, y: 142, width: 150, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xDDD8CF}

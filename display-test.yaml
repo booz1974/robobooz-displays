@@ -12,6 +12,9 @@
 #   'Rooster tempo' (BPM, standaard 118) in HA.
 #   Rustscherm: tekst duidelijker (labels groter en lichter, klok en waarden wit, muziekregel groter),
 #     en een vierde vak '€ VANDAAG' met de energiekosten van vandaag (tik = Weer & stroom).
+#   Leesbaarheid op alle schermen: kleine labels groter (Inter 12 vet) en lichter; grijze
+#     hulpteksten, tijden en min-temperaturen veel lichter; tekst op crème toetsen donkerder
+#     en de kleine regel op de toetsen een maat groter (Inter 15).
 #   Weer: eurobedragen zonder €-teken in de cijfers (Share Tech Mono heeft geen €); het € staat
 #     in het label erboven.
 # v1.0.1 — 2026-12-04 — crash opgelost: de naald van de stroommeter (Weer) werd via een
@@ -164,8 +167,8 @@ substitutions:
   c_paneel: "0x1F2123"
   c_lcd: "0x1C2B3B"
   c_lcd_tekst: "0xEAE4D6"
-  c_lcd_lbl: "0x9FB2C6"
-  c_lbl: "0xA9A59C"
+  c_lcd_lbl: "0xC8D6E4"
+  c_lbl: "0xD8D3C9"
   c_creme: "0xEBE7DF"
   c_oranje: "0xF26A1B"
 
@@ -332,10 +335,10 @@ lvgl:
       bg_color: 0xB9B3A7
       bg_opa: COVER
     - id: st_lbl           # klein label in hoofdletters op een paneel
-      text_font: f_lbl
+      text_font: f_key
       text_letter_space: 2
       text_color: ${c_lbl}
     - id: st_lcdlbl        # klein label in een LCD-venster
-      text_font: f_lbl
-      text_letter_space: 2
+      text_font: f_key
+      text_letter_space: 1
       text_color: ${c_lcd_lbl}

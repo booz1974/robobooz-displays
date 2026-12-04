@@ -148,7 +148,7 @@ script:
           lv_label_set_text(id(th_tv_lbl), on ? (hit ? hit->naam : "aan") : "uit");
           // tv-scherm
           lv_label_set_text(id(tv_naam), on ? (hit ? hit->naam : "TV") : "UIT");
-          lv_obj_set_style_text_color(id(tv_naam), lv_color_hex(on ? RB_LCD_TEKST : 0x7F8C99), 0);
+          lv_obj_set_style_text_color(id(tv_naam), lv_color_hex(on ? RB_LCD_TEKST : 0xAFC0D0), 0);
           lv_label_set_text(id(tv_bron), on ? (hit ? "APP" : "TV") : "-");
           lv_label_set_text(id(tv_stand), on ? (ts == "playing" ? "SPEELT" : (ts == "paused" ? "PAUZE" : "AAN")) : "UIT");
           lv_label_set_text(id(tv_aan_lbl), on ? "AAN" : "UIT");
@@ -304,7 +304,7 @@ lvgl:
                     - label: {x: 150, y: 118, text: "STAND", styles: st_lcdlbl}
                     - label: {id: tv_bron, x: 20, y: 136, text: "-", text_font: f_m20}
                     - label: {id: tv_stand, x: 150, y: 136, text: "-", text_font: f_m20}
-                    - label: {id: tv_tip, x: 20, y: 174, width: 380, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xC9D3DE}
+                    - label: {id: tv_tip, x: 20, y: 174, width: 380, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xE2E9F0}
         # ---- afstandsbediening: aan/uit en HOME
         - obj:
             x: 488
@@ -318,7 +318,7 @@ lvgl:
             border_side: BOTTOM
             border_color: 0xB3AEA4
             widgets:
-              - label: {align: TOP_MID, y: 16, text: "REMOTE", styles: st_lbl, text_color: 0x6B665D}
+              - label: {align: TOP_MID, y: 16, text: "REMOTE", styles: st_lbl, text_color: 0x45413A}
               - button:
                   align: TOP_MID
                   y: 40

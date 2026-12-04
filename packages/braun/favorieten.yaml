@@ -438,7 +438,7 @@ lvgl:
                     pad_row: 8
                   widgets:
                     - label: {text: "", hidden: true}   # wordt bij het ophalen gevuld
-        - label: {id: fav_laden, x: 18, y: 320, width: 684, text_align: CENTER, text: "favorieten worden opgehaald...", text_font: f_t15, text_color: 0x8D897F}
+        - label: {id: fav_laden, x: 18, y: 320, width: 684, text_align: CENTER, text: "favorieten worden opgehaald...", text_font: f_t15, text_color: 0xC4BFB5}
         # volume van wat er speelt + wat er gekozen is
         - obj:
             x: 18

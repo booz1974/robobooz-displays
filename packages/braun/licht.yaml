@@ -88,7 +88,7 @@ script:
             char s[12];
             if (on[k]) snprintf(s, sizeof(s), "%d%%", p); else snprintf(s, sizeof(s), "UIT");
             lv_label_set_text(pct[k], s);
-            lv_obj_set_style_text_color(pct[k], lv_color_hex(on[k] ? RB_LCD_TEKST : 0x7F8C99), 0);
+            lv_obj_set_style_text_color(pct[k], lv_color_hex(on[k] ? RB_LCD_TEKST : 0xAFC0D0), 0);
             if (!lv_obj_has_state(sl[k], LV_STATE_PRESSED)) lv_slider_set_value(sl[k], p, LV_ANIM_OFF);
           }
 
@@ -499,7 +499,7 @@ lvgl:
                   widgets:
                     - obj: {align: TOP_MID, y: 18, width: 56, height: 7, radius: 3, bg_color: 0xFF9A4D, bg_opa: COVER, clickable: false}
                     - label: {align: TOP_MID, y: 40, text: "WOONKAMER"}
-                    - label: {id: sf_sub0, align: TOP_MID, y: 62, text: "Hue + keuken", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+                    - label: {id: sf_sub0, align: TOP_MID, y: 62, text: "Hue + keuken", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar0, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
                   id: sf_k1
@@ -533,7 +533,7 @@ lvgl:
                   widgets:
                     - obj: {align: TOP_MID, y: 18, width: 56, height: 7, radius: 3, bg_color: 0xFFCF8A, bg_opa: COVER, clickable: false}
                     - label: {align: TOP_MID, y: 40, text: "WK + EETTAFEL"}
-                    - label: {id: sf_sub1, align: TOP_MID, y: 62, text: "scène", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+                    - label: {id: sf_sub1, align: TOP_MID, y: 62, text: "scène", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar1, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
                   id: sf_k2
@@ -569,7 +569,7 @@ lvgl:
                   widgets:
                     - obj: {align: TOP_MID, y: 18, width: 56, height: 7, radius: 3, bg_color: 0xF26A1B, bg_opa: COVER, clickable: false}
                     - label: {align: TOP_MID, y: 40, text: "ORANJE"}
-                    - label: {id: sf_sub2, align: TOP_MID, y: 62, text: "alle lampen", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+                    - label: {id: sf_sub2, align: TOP_MID, y: 62, text: "alle lampen", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar2, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
                   id: sf_k3
@@ -603,7 +603,7 @@ lvgl:
                   widgets:
                     - obj: {align: TOP_MID, y: 18, width: 56, height: 7, radius: 3, bg_color: 0xFFB35C, bg_opa: COVER, clickable: false}
                     - label: {align: TOP_MID, y: 40, text: "TAFEL"}
-                    - label: {id: sf_sub3, align: TOP_MID, y: 62, text: "scène", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+                    - label: {id: sf_sub3, align: TOP_MID, y: 62, text: "scène", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar3, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
                   id: sf_k4
@@ -637,7 +637,7 @@ lvgl:
                   widgets:
                     - obj: {align: TOP_MID, y: 18, width: 56, height: 7, radius: 3, bg_color: 0xDDE8FF, bg_opa: COVER, clickable: false}
                     - label: {align: TOP_MID, y: 40, text: "CONCENTREREN"}
-                    - label: {id: sf_sub4, align: TOP_MID, y: 62, text: "scène", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+                    - label: {id: sf_sub4, align: TOP_MID, y: 62, text: "scène", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar4, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
                   id: sf_k5
@@ -671,7 +671,7 @@ lvgl:
                   widgets:
                     - obj: {align: TOP_MID, y: 18, width: 56, height: 7, radius: 3, bg_color: 0xFFD59A, bg_opa: COVER, clickable: false}
                     - label: {align: TOP_MID, y: 40, text: "KEUKEN"}
-                    - label: {id: sf_sub5, align: TOP_MID, y: 62, text: "ontspannen", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+                    - label: {id: sf_sub5, align: TOP_MID, y: 62, text: "ontspannen", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
                     - obj: {id: sf_bar5, x: 6, y: -9, align: BOTTOM_LEFT, width: 6, height: 5, radius: 2, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false, hidden: true}
               - button:
                   id: sf_k6
@@ -688,7 +688,7 @@ lvgl:
                   widgets:
                     - obj: {align: TOP_MID, y: 18, width: 56, height: 7, radius: 3, bg_color: 0xA77CFF, bg_opa: COVER, bg_grad_color: 0xFF6BB0, bg_grad_dir: HOR, clickable: false}
                     - label: {align: TOP_MID, y: 40, text: "RANDOM KLEUREN"}
-                    - label: {align: TOP_MID, y: 62, text: "verras me", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+                    - label: {align: TOP_MID, y: 62, text: "verras me", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
               - button:
                   id: sf_k7
                   x: 511
@@ -704,4 +704,4 @@ lvgl:
                   widgets:
                     - obj: {align: TOP_MID, y: 18, width: 56, height: 7, radius: 3, bg_color: 0x55585C, bg_opa: COVER, clickable: false}
                     - label: {align: TOP_MID, y: 40, text: "ALLES UIT"}
-                    - label: {align: TOP_MID, y: 62, text: "uit", text_font: f_t13, text_letter_space: 0, text_color: 0x55514A}
+                    - label: {align: TOP_MID, y: 62, text: "uit", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
