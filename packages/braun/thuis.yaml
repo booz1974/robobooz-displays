@@ -198,7 +198,9 @@ lvgl:
               - label: {id: th_kl_temp, x: 20, y: 144, text: "--°", text_font: f_m28}
               - label: {id: th_wr_temp, x: 120, y: 144, text: "--°", text_font: f_m28}
               - label: {id: th_wr_ic, x: 18, y: 192, text: "${w_cloudy}", text_font: i34, text_color: 0xE2E9F0}
-              - label: {id: th_wr_txt, x: 62, y: 192, width: 156, height: 92, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xE2E9F0}
+              - label: {id: th_wr_txt, x: 62, y: 192, width: 156, height: 66, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xE2E9F0}
+              # thema: automatisch of vast, en wat er nu staat (vasthouden = volgende keuze)
+              - label: {id: th_thema, x: 20, y: 268, width: 200, long_mode: DOT, text: "", styles: st_lcdlbl, text_color: 0xFFB27A}
         # ---- snelkeuze
         - label: {x: 18, y: 400, text: "SNELKEUZE", styles: st_lbl}
         - button:

@@ -49,6 +49,10 @@ script:
                                  id(page_licht)->obj, id(page_klimaat)->obj, id(page_tv)->obj, id(page_weer)->obj,
                                  id(page_uren)->obj};
           rb_thema(licht, p, sizeof(p) / sizeof(p[0]));   // cpp/thema.h
+          // stand op Thuis (onderin het klokvak)
+          std::string t = k == "Licht" ? "THEMA · LICHT" : (k == "Donker" ? "THEMA · DONKER" :
+                          std::string("THEMA · AUTO (") + (licht ? "LICHT)" : "DONKER)"));
+          lv_label_set_text(id(th_thema), t.c_str());
 
   # klok op Thuis vasthouden: Automatisch -> Licht -> Donker -> Automatisch
   - id: thema_volgende
