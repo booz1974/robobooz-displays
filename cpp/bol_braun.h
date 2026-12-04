@@ -304,15 +304,6 @@ inline void rb_bol_braun_tekenen() {
           rondje(F, 720, 720, 0, 0, ax[i] + (bx[i] - ax[i]) * e, ay[i] + (by[i] - ay[i]) * e,
                  ar[i] * (1.0f - 0.3f * e), kb[i], kg[i], kr[i], vaag);
         }
-      if (t < 0.6f) {                   // oranje ring vanaf de vinger
-        const float u = t / 0.6f, r = 20.0f + 180.0f * ease_out(u);
-        const int stappen = (int) (6.2831853f * r);
-        const float tx = bol_tx->value(), ty = bol_ty->value();
-        for (int k = 0; k < stappen; k++) {
-          const float h = k * 6.2831853f / stappen;
-          rondje(F, 720, 720, 0, 0, tx + cosf(h) * r, ty + sinf(h) * r, 1.0f, 0x1B, 0x6A, 0xF2, 0.6f * (1.0f - u));
-        }
-      }
     } else {
       float a = t / 0.35f;
       if (a > 1.0f) a = 1.0f;

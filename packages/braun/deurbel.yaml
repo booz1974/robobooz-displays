@@ -19,13 +19,20 @@ image:
     buffer_size: 65536
     update_interval: never
     on_download_finished:
-      - lambda: 'id(bel_bezig) = false; id(bel_beeld_ok) = true;'
+      - lambda: |-
+          id(bel_bezig) = false;
+          if (!id(bel_beeld_ok))
+            ESP_LOGI("deurbel", "eerste beeld binnen na %.1f s (dit beeld duurde %.1f s)",
+                     (millis() - id(bel_t0)) / 1000.0f, (millis() - id(bel_vraag_t)) / 1000.0f);
+          id(bel_beeld_ok) = true;
       - lvgl.image.update: {id: bel_beeld, src: bel_img}
       - lvgl.widget.show: bel_beeld
       - lvgl.widget.hide: bel_wacht
     on_error:
-      - lambda: 'id(bel_bezig) = false;'
-      - logger.log: "Camerabeeld voordeur niet op te halen"
+      - lambda: |-
+          id(bel_bezig) = false;
+          ESP_LOGW("deurbel", "camerabeeld niet op te halen (na %.1f s, deze poging %.1f s)",
+                   (millis() - id(bel_t0)) / 1000.0f, (millis() - id(bel_vraag_t)) / 1000.0f);
 
 globals:
   - id: bel_actief         # het deurbelscherm staat
@@ -38,6 +45,9 @@ globals:
     type: bool
     initial_value: "false"
   - id: bel_t0             # moment van aanbellen
+    type: uint32_t
+    initial_value: "0"
+  - id: bel_vraag_t        # moment dat het laatste beeld gevraagd werd
     type: uint32_t
     initial_value: "0"
   - id: bel_ev_was         # tijdstempel van de Eufy-foto vóór het aanbellen
@@ -100,7 +110,7 @@ script:
           lv_display_trigger_activity(nullptr);
       - lvgl.page.show: page_deur
       - lambda: 'lv_obj_invalidate(lv_screen_active());'
-      - delay: 4s   # de livestream start ~2 s na het aanbellen
+      - delay: 2500ms   # HA start de livestream 2 s na het aanbellen (meteen 'streaming')
       # live: zolang de stream loopt steeds het nieuwste beeld ophalen
       - while:
           condition:
@@ -117,9 +127,10 @@ script:
                 std::string u = pic[0] == '/' ? std::string("${ha_url}") + pic : pic;
                 u += std::string(u.find('?') == std::string::npos ? "?" : "&") + "width=640&height=480&t=" + to_string(millis());
                 id(bel_bezig) = true;
+                id(bel_vraag_t) = millis();
                 id(bel_img)->set_url(u);
                 id(bel_img)->update();
-            - delay: 1s
+            - delay: 500ms   # zodra een beeld binnen is meteen het volgende vragen
       - if:
           condition:
             lambda: 'return !id(bel_actief);'

@@ -3,6 +3,11 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.3.2 — 2026-12-04 — bol: de cirkel die bij aanraken groter wordt is weg. Deurbel sneller:
+#   eerste beeld al na 2,5 s vragen (was 4 s), daarna meteen het volgende zodra er een binnen
+#   is, en wachten op HA mag 15 s duren (was 6 s: het eerste beeld van de Eufy-stream duurt
+#   soms langer, dan begon hij steeds opnieuw). In het log: 'deurbel: eerste beeld binnen na
+#   .. s'.
 # v1.3.1 — 2026-12-04 — bol kleurt mee met de zon: hoe groter het deel van de stroom dat nu
 #   van de zon komt, hoe meer puntjes groen; minder zon = steeds roder. De lichtband maakt
 #   ze fel. 'Rooster kleurt mee met stroom' uit = crème puntjes zoals in v1.3.0.
@@ -223,7 +228,7 @@ substitutions:
 # hoesjes (muziek) en favorieten (Music Assistant) halen dingen op
 http_request:
   verify_ssl: false
-  timeout: 6s
+  timeout: 15s   # deurbel: HA heeft voor het eerste beeld van de Eufy-stream soms >6 s nodig
   buffer_size_rx: 2048
   buffer_size_tx: 2048
 
