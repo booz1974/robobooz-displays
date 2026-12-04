@@ -386,84 +386,84 @@ lvgl:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
             x: 18
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_thuis
               - lambda: 'rb_nav("page_thuis");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "THUIS"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
             x: 133
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_muziek
               - lambda: 'rb_nav("page_muziek");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
             x: 248
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_licht
               - lambda: 'rb_nav("page_licht");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "LICHT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
             x: 363
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_klimaat
               - lambda: 'rb_nav("page_klimaat");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
             x: 478
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_tv
               - lambda: 'rb_nav("page_tv");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "TV"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "TV"}
         - button:
             x: 593
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyo
             on_press:
               - lvgl.page.show: page_weer
               - lambda: 'rb_nav("page_weer");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
-              - label: {align: CENTER, y: 5, text: "WEER"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 6, text: "WEER"}
         - obj:
             x: 18
-            y: 78
+            y: 86
             width: 684
             height: 316
             styles: st_pnl
             widgets:
-              - label: {x: 18, y: 16, text: "WEER · DE SCHOLEKSTER", styles: st_lbl, text_color: 0xD8D3C9}
+              - label: {x: 18, y: 16, text: "WEER · DE SCHOLEKSTER", styles: st_lbl, text_color: 0xE6E1D8}
               # nu buiten (met puntjes die bij het weer passen)
               - obj:
                   id: wr_nu
@@ -514,9 +514,9 @@ lvgl:
                     - obj: {id: wr_b22, x: 348, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
                     - obj: {id: wr_b23, x: 363, y: 110, width: 12, height: 2, radius: 1, bg_color: 0x2D4157, bg_opa: COVER}
                     - obj: {x: 18, y: 113, width: 357, height: 1, bg_color: 0x2D4157, bg_opa: COVER}
-                    - label: {id: wr_t0, x: 18, y: 122, text: "", text_font: f_m14, text_color: 0xC8D6E4}
-                    - label: {id: wr_t1, x: 178, y: 122, text: "", text_font: f_m14, text_color: 0xC8D6E4}
-                    - label: {id: wr_t2, x: 330, y: 122, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wr_t0, x: 18, y: 122, text: "", text_font: f_m14, text_color: 0xDCE6F0}
+                    - label: {id: wr_t1, x: 178, y: 122, text: "", text_font: f_m14, text_color: 0xDCE6F0}
+                    - label: {id: wr_t2, x: 330, y: 122, text: "", text_font: f_m14, text_color: 0xDCE6F0}
               - obj:
                   x: 18
                   y: 200
@@ -588,12 +588,12 @@ lvgl:
         # ---- stroom
         - obj:
             x: 18
-            y: 408
+            y: 416
             width: 684
             height: 294
             styles: st_pnl
             widgets:
-              - label: {x: 18, y: 16, text: "STROOM · NU EN VANDAAG", styles: st_lbl, text_color: 0xD8D3C9}
+              - label: {x: 18, y: 16, text: "STROOM · NU EN VANDAAG", styles: st_lbl, text_color: 0xE6E1D8}
               # draaispoelmeter: links terug (groen), rechts van het net
               - obj:
                   x: 18
@@ -687,84 +687,84 @@ lvgl:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
             x: 18
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_thuis
               - lambda: 'rb_nav("page_thuis");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "THUIS"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
             x: 133
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_muziek
               - lambda: 'rb_nav("page_muziek");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
             x: 248
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_licht
               - lambda: 'rb_nav("page_licht");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "LICHT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
             x: 363
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_klimaat
               - lambda: 'rb_nav("page_klimaat");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
             x: 478
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_tv
               - lambda: 'rb_nav("page_tv");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "TV"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "TV"}
         - button:
             x: 593
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyo
             on_press:
               - lvgl.page.show: page_weer
               - lambda: 'rb_nav("page_weer");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
-              - label: {align: CENTER, y: 5, text: "WEER"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 6, text: "WEER"}
         - obj:
             x: 18
-            y: 78
+            y: 86
             width: 684
             height: 356
             styles: st_pnl
             widgets:
-              - label: {x: 18, y: 16, text: "VERWACHTING PER UUR · DE SCHOLEKSTER", styles: st_lbl, text_color: 0xD8D3C9}
+              - label: {x: 18, y: 16, text: "VERWACHTING PER UUR · DE SCHOLEKSTER", styles: st_lbl, text_color: 0xE6E1D8}
               - obj:
                   x: 18
                   y: 40
@@ -772,7 +772,7 @@ lvgl:
                   height: 300
                   styles: st_lcd
                   widgets:
-                    - label: {id: wu_u0, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_u0, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xDCE6F0}
                     - label: {id: wu_i0, align: TOP_MID, y: 40, text: "", text_font: i34}
                     - label: {id: wu_t0, align: TOP_MID, y: 88, text: "", text_font: f_m20}
                     - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
@@ -784,7 +784,7 @@ lvgl:
                   height: 300
                   styles: st_lcd
                   widgets:
-                    - label: {id: wu_u1, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_u1, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xDCE6F0}
                     - label: {id: wu_i1, align: TOP_MID, y: 40, text: "", text_font: i34}
                     - label: {id: wu_t1, align: TOP_MID, y: 88, text: "", text_font: f_m20}
                     - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
@@ -796,7 +796,7 @@ lvgl:
                   height: 300
                   styles: st_lcd
                   widgets:
-                    - label: {id: wu_u2, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_u2, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xDCE6F0}
                     - label: {id: wu_i2, align: TOP_MID, y: 40, text: "", text_font: i34}
                     - label: {id: wu_t2, align: TOP_MID, y: 88, text: "", text_font: f_m20}
                     - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
@@ -808,7 +808,7 @@ lvgl:
                   height: 300
                   styles: st_lcd
                   widgets:
-                    - label: {id: wu_u3, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_u3, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xDCE6F0}
                     - label: {id: wu_i3, align: TOP_MID, y: 40, text: "", text_font: i34}
                     - label: {id: wu_t3, align: TOP_MID, y: 88, text: "", text_font: f_m20}
                     - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
@@ -820,7 +820,7 @@ lvgl:
                   height: 300
                   styles: st_lcd
                   widgets:
-                    - label: {id: wu_u4, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_u4, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xDCE6F0}
                     - label: {id: wu_i4, align: TOP_MID, y: 40, text: "", text_font: i34}
                     - label: {id: wu_t4, align: TOP_MID, y: 88, text: "", text_font: f_m20}
                     - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
@@ -832,7 +832,7 @@ lvgl:
                   height: 300
                   styles: st_lcd
                   widgets:
-                    - label: {id: wu_u5, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_u5, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xDCE6F0}
                     - label: {id: wu_i5, align: TOP_MID, y: 40, text: "", text_font: i34}
                     - label: {id: wu_t5, align: TOP_MID, y: 88, text: "", text_font: f_m20}
                     - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
@@ -844,7 +844,7 @@ lvgl:
                   height: 300
                   styles: st_lcd
                   widgets:
-                    - label: {id: wu_u6, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_u6, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xDCE6F0}
                     - label: {id: wu_i6, align: TOP_MID, y: 40, text: "", text_font: i34}
                     - label: {id: wu_t6, align: TOP_MID, y: 88, text: "", text_font: f_m20}
                     - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
@@ -856,19 +856,19 @@ lvgl:
                   height: 300
                   styles: st_lcd
                   widgets:
-                    - label: {id: wu_u7, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_u7, align: TOP_MID, y: 14, text: "", text_font: f_m14, text_color: 0xDCE6F0}
                     - label: {id: wu_i7, align: TOP_MID, y: 40, text: "", text_font: i34}
                     - label: {id: wu_t7, align: TOP_MID, y: 88, text: "", text_font: f_m20}
                     - obj: {x: 33, y: 126, width: 6, height: 160, radius: 3, bg_color: 0x16222F, bg_opa: COVER}
                     - obj: {id: wu_b7, x: 31, y: 266, width: 10, height: 20, radius: 5, bg_color: 0xEDEDED, bg_opa: COVER, hidden: true}
         - obj:
             x: 18
-            y: 448
+            y: 456
             width: 684
             height: 254
             styles: st_pnl
             widgets:
-              - label: {x: 18, y: 16, text: "REGEN · KOMENDE 2 UUR", styles: st_lbl, text_color: 0xD8D3C9}
+              - label: {x: 18, y: 16, text: "REGEN · KOMENDE 2 UUR", styles: st_lbl, text_color: 0xE6E1D8}
               - obj:
                   x: 18
                   y: 40
@@ -902,7 +902,7 @@ lvgl:
                     - obj: {id: wu_r22, x: 568, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
                     - obj: {id: wu_r23, x: 593, y: 165, width: 21, height: 3, radius: 2, bg_color: 0x2D4157, bg_opa: COVER}
                     - obj: {x: 18, y: 169, width: 596, height: 1, bg_color: 0x2D4157, bg_opa: COVER}
-                    - label: {id: wu_rt0, x: 18, y: 176, text: "", text_font: f_m14, text_color: 0xC8D6E4}
-                    - label: {id: wu_rt1, x: 193, y: 176, text: "", text_font: f_m14, text_color: 0xC8D6E4}
-                    - label: {id: wu_rt2, x: 368, y: 176, text: "", text_font: f_m14, text_color: 0xC8D6E4}
-                    - label: {id: wu_rt3, x: 543, y: 176, text: "", text_font: f_m14, text_color: 0xC8D6E4}
+                    - label: {id: wu_rt0, x: 18, y: 176, text: "", text_font: f_m14, text_color: 0xDCE6F0}
+                    - label: {id: wu_rt1, x: 193, y: 176, text: "", text_font: f_m14, text_color: 0xDCE6F0}
+                    - label: {id: wu_rt2, x: 368, y: 176, text: "", text_font: f_m14, text_color: 0xDCE6F0}
+                    - label: {id: wu_rt3, x: 543, y: 176, text: "", text_font: f_m14, text_color: 0xDCE6F0}

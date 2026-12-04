@@ -230,80 +230,80 @@ lvgl:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
             x: 18
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_thuis
               - lambda: 'rb_nav("page_thuis");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "THUIS"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
             x: 133
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_muziek
               - lambda: 'rb_nav("page_muziek");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
             x: 248
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyo
             on_press:
               - lvgl.page.show: page_licht
               - lambda: 'rb_nav("page_licht");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
-              - label: {align: CENTER, y: 5, text: "LICHT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
             x: 363
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_klimaat
               - lambda: 'rb_nav("page_klimaat");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
             x: 478
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_tv
               - lambda: 'rb_nav("page_tv");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "TV"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "TV"}
         - button:
             x: 593
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_weer
               - lambda: 'rb_nav("page_weer");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "WEER"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "WEER"}
         # ---- lampen: drie schuiven + 16 ledjes
         - obj:
             x: 18
-            y: 78
+            y: 86
             width: 684
             height: 338
             styles: st_pnl
@@ -456,7 +456,7 @@ lvgl:
         # ---- sfeer: tik = scène, vegen = feller / dimmer
         - obj:
             x: 18
-            y: 430
+            y: 438
             width: 684
             height: 272
             styles: st_pnl

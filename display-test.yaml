@@ -3,6 +3,9 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.1.1 — 2026-12-04 — toetsenrij bovenin groter (66 px hoog, was 46; zo groot als de
+#   toetsen in het midden); alle pagina-inhoud 8 px omlaag. Tekst nog lichter: labels op
+#   panelen 0xE6E1D8, labels in LCD's 0xDCE6F0, waarden en tekst 0xF4F0E8.
 # v1.1.0 — 2026-12-04 — licht en donker thema. In HA: 'Thema' = Automatisch (volgt de zon:
 #   overdag licht, na zonsondergang donker), Licht of Donker; op het display: klok op Thuis
 #   vasthouden = volgende keuze. Licht: lichte pagina's en panelen, donkere tekst; de
@@ -174,9 +177,9 @@ substitutions:
   c_pagina: "0x26282A"
   c_paneel: "0x1F2123"
   c_lcd: "0x1C2B3B"
-  c_lcd_tekst: "0xEAE4D6"
-  c_lcd_lbl: "0xC8D6E4"
-  c_lbl: "0xD8D3C9"
+  c_lcd_tekst: "0xF4F0E8"
+  c_lcd_lbl: "0xDCE6F0"
+  c_lbl: "0xE6E1D8"
   c_creme: "0xEBE7DF"
   c_oranje: "0xF26A1B"
 

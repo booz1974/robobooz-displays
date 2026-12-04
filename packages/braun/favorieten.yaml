@@ -320,83 +320,83 @@ lvgl:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
             x: 18
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_thuis
               - lambda: 'rb_nav("page_thuis");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "THUIS"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
             x: 133
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyo
             on_press:
               - lvgl.page.show: page_muziek
               - lambda: 'rb_nav("page_muziek");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
-              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
             x: 248
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_licht
               - lambda: 'rb_nav("page_licht");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "LICHT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
             x: 363
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_klimaat
               - lambda: 'rb_nav("page_klimaat");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
             x: 478
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_tv
               - lambda: 'rb_nav("page_tv");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "TV"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "TV"}
         - button:
             x: 593
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_weer
               - lambda: 'rb_nav("page_weer");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "WEER"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "WEER"}
         # sjablonen voor de lettertypes van de rijen (onzichtbaar)
         - label: {id: fav_tmpl_txt, x: 0, y: 0, text: "", text_font: f_t15, hidden: true}
         - label: {id: fav_tmpl_ic, x: 0, y: 0, text: "", text_font: i34, hidden: true}
         # twee kolommen: links radio, rechts playlists (elk apart scrollen)
         - obj:
             x: 18
-            y: 78
+            y: 86
             width: 335
             height: 514
             styles: st_pnl
@@ -418,7 +418,7 @@ lvgl:
                     - label: {text: "", hidden: true}   # wordt bij het ophalen gevuld
         - obj:
             x: 367
-            y: 78
+            y: 86
             width: 335
             height: 514
             styles: st_pnl
@@ -438,11 +438,11 @@ lvgl:
                     pad_row: 8
                   widgets:
                     - label: {text: "", hidden: true}   # wordt bij het ophalen gevuld
-        - label: {id: fav_laden, x: 18, y: 320, width: 684, text_align: CENTER, text: "favorieten worden opgehaald...", text_font: f_t15, text_color: 0xC4BFB5}
+        - label: {id: fav_laden, x: 18, y: 328, width: 684, text_align: CENTER, text: "favorieten worden opgehaald...", text_font: f_t15, text_color: 0xC4BFB5}
         # volume van wat er speelt + wat er gekozen is
         - obj:
             x: 18
-            y: 606
+            y: 614
             width: 684
             height: 96
             styles: st_pnl

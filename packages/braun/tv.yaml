@@ -209,85 +209,85 @@ lvgl:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
             x: 18
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_thuis
               - lambda: 'rb_nav("page_thuis");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "THUIS"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
             x: 133
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_muziek
               - lambda: 'rb_nav("page_muziek");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
             x: 248
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_licht
               - lambda: 'rb_nav("page_licht");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "LICHT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
             x: 363
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_klimaat
               - lambda: 'rb_nav("page_klimaat");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
             x: 478
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyo
             on_press:
               - lvgl.page.show: page_tv
               - lambda: 'rb_nav("page_tv");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
-              - label: {align: CENTER, y: 5, text: "TV"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 6, text: "TV"}
         - button:
             x: 593
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_weer
               - lambda: 'rb_nav("page_weer");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "WEER"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "WEER"}
         # ---- LCD: wat er speelt
         - obj:
             x: 18
-            y: 78
+            y: 86
             width: 456
             height: 262
             styles: st_pnl
             widgets:
-              - label: {x: 18, y: 16, text: "TELEVISIE · BRAVIA WOONKAMER", styles: st_lbl, text_color: 0xD8D3C9}
+              - label: {x: 18, y: 16, text: "TELEVISIE · BRAVIA WOONKAMER", styles: st_lbl, text_color: 0xE6E1D8}
               - obj: {id: tv_led, x: -18, y: 17, align: TOP_RIGHT, width: 9, height: 9, radius: 600, bg_color: 0x5A5D61, bg_opa: COVER}
               - label: {id: tv_aan_lbl, x: -34, y: 16, align: TOP_RIGHT, text: "", styles: st_lbl}
               - obj:
@@ -308,7 +308,7 @@ lvgl:
         # ---- afstandsbediening: aan/uit en HOME
         - obj:
             x: 488
-            y: 78
+            y: 86
             width: 214
             height: 262
             radius: 22
@@ -344,7 +344,7 @@ lvgl:
         # ---- apps (staat de tv uit, dan zet HA hem eerst aan)
         - obj:
             x: 18
-            y: 354
+            y: 362
             width: 684
             height: 348
             styles: st_pnl

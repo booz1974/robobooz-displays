@@ -17,10 +17,10 @@ struct RbKleur { uint32_t donker, licht; };
 
 // eigen tekstkleuren op pagina's en panelen
 static const RbKleur RB_TH_TEKST[] = {
-  {0xEAE4D6, 0x232323},   // standaardtekst (pagina, panelen)
-  {0xDDD8CF, 0x4A463F},   // artiest, statusregel thermostaat
-  {0xD8D3C9, 0x55514A},   // koppen boven panelen
-  {0xB5B0A6, 0x6B665D},   // hulpteksten
+  {0xF4F0E8, 0x232323},   // standaardtekst (pagina, panelen)
+  {0xE8E4DC, 0x4A463F},   // artiest, statusregel thermostaat
+  {0xE6E1D8, 0x55514A},   // koppen boven panelen
+  {0xC9C4BA, 0x6B665D},   // hulpteksten
   {0xE9E4DA, 0x2B2B2B},   // rustscherm: labels bovenin
   {0xC4BFB5, 0x5F5B54},   // 'favorieten worden opgehaald'
   {0x55585C, 0x9A958B},   // muzieknoot in een leeg hoes-vakje
@@ -38,7 +38,7 @@ static const RbKleur RB_TH_RAND[] = {
 
 constexpr uint32_t RB_PANEEL_D = 0x1F2123, RB_PANEEL_L = 0xE4E1DA;
 constexpr uint32_t RB_PANEELRAND_D = 0x151617, RB_PANEELRAND_L = 0xCFCAC0;
-constexpr uint32_t RB_LBL_D = 0xD8D3C9, RB_LBL_L = 0x55514A;
+constexpr uint32_t RB_LBL_D = 0xE6E1D8, RB_LBL_L = 0x55514A;
 constexpr uint32_t RB_RING_D = 0x4A4D51, RB_RING_L = 0xC9C4BA;     // draaiknop-ring
 constexpr uint32_t RB_SPOOR_D = 0x121314, RB_SPOOR_L = 0xC9C4BA;   // schuif-spoor
 constexpr uint32_t RB_LCD_BG = 0x1C2B3B;
@@ -79,6 +79,9 @@ inline void rb_th_eigen(lv_obj_t *o, lv_style_prop_t prop, const RbKleur *t, siz
 }
 
 inline void rb_th_boom(lv_obj_t *o, bool licht) {
+  // LCD-venster: tekst altijd licht (anders erft hij in het lichte thema de donkere paginatekst)
+  if (lv_obj_get_style_bg_opa(o, LV_PART_MAIN) >= LV_OPA_50 && rb_kleur_hex(lv_obj_get_style_bg_color(o, LV_PART_MAIN)) == RB_LCD_BG)
+    lv_obj_set_style_text_color(o, lv_color_hex(0xF4F0E8), LV_PART_MAIN);
   if (!rb_th_overslaan(o)) {
     rb_th_eigen(o, LV_STYLE_TEXT_COLOR, RB_TH_TEKST, sizeof(RB_TH_TEKST) / sizeof(RB_TH_TEKST[0]), licht);
     rb_th_eigen(o, LV_STYLE_BG_COLOR, RB_TH_BG, sizeof(RB_TH_BG) / sizeof(RB_TH_BG[0]), licht);

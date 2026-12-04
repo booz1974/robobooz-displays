@@ -58,81 +58,81 @@ lvgl:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
             x: 18
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyo
             on_press:
               - lvgl.page.show: page_thuis
               - lambda: 'rb_nav("page_thuis");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
-              - label: {align: CENTER, y: 5, text: "THUIS"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
             x: 133
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_muziek
               - lambda: 'rb_nav("page_muziek");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
             x: 248
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_licht
               - lambda: 'rb_nav("page_licht");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "LICHT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
             x: 363
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_klimaat
               - lambda: 'rb_nav("page_klimaat");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
             x: 478
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_tv
               - lambda: 'rb_nav("page_tv");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "TV"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "TV"}
         - button:
             x: 593
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_weer
               - lambda: 'rb_nav("page_weer");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "WEER"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "WEER"}
         # ---- nu speelt (tik = Muziek)
         - button:
             id: th_np
             x: 18
-            y: 78
+            y: 86
             width: 434
             height: 300
             styles: st_pnl
@@ -157,7 +157,7 @@ lvgl:
               - obj: {x: 188, y: 22, width: 7, height: 7, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER, clickable: false}
               - label: {id: th_status, x: 202, y: 20, width: 216, long_mode: DOT, text: "", styles: st_lbl}
               - label: {id: th_titel, x: 188, y: 42, width: 230, height: 56, long_mode: DOT, text: "", text_font: f_t22}
-              - label: {id: th_artiest, x: 188, y: 104, width: 230, height: 40, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xDDD8CF}
+              - label: {id: th_artiest, x: 188, y: 104, width: 230, height: 40, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xE8E4DC}
               - obj: {x: 16, y: 188, width: 402, height: 1, bg_color: 0x34373A, bg_opa: COVER, clickable: false}
               - label: {x: 16, y: 204, text: "SPELER", styles: st_lbl}
               - label: {x: 160, y: 204, text: "VOL", styles: st_lbl}
@@ -165,11 +165,11 @@ lvgl:
               - label: {id: th_speler, x: 16, y: 226, width: 136, long_mode: DOT, text: "-", text_font: f_t15}
               - label: {id: th_vol_lbl, x: 160, y: 223, text: "-", text_font: f_m20}
               - label: {id: th_st, x: 260, y: 226, width: 150, long_mode: DOT, text: "-", text_font: f_t15}
-              - label: {x: 16, y: 266, text: "tik = muziek", text_font: f_t13, text_color: 0xB5B0A6}
+              - label: {x: 16, y: 266, text: "tik = muziek", text_font: f_t13, text_color: 0xC9C4BA}
         # ---- LCD: klok (tik = rustscherm), binnen / buiten, weer
         - button:
             x: 466
-            y: 78
+            y: 86
             width: 236
             height: 300
             styles: st_lcd
@@ -192,11 +192,11 @@ lvgl:
               - label: {id: th_wr_ic, x: 18, y: 192, text: "${w_cloudy}", text_font: i34, text_color: 0xE2E9F0}
               - label: {id: th_wr_txt, x: 62, y: 192, width: 156, height: 92, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xE2E9F0}
         # ---- snelkeuze
-        - label: {x: 18, y: 392, text: "SNELKEUZE", styles: st_lbl}
+        - label: {x: 18, y: 400, text: "SNELKEUZE", styles: st_lbl}
         - button:
             id: th_lamp
             x: 18
-            y: 412
+            y: 420
             width: 130
             height: 84
             on_short_click:
@@ -234,7 +234,7 @@ lvgl:
         - button:
             id: th_sfeer
             x: 156
-            y: 412
+            y: 420
             width: 130
             height: 84
             on_press:
@@ -247,7 +247,7 @@ lvgl:
         - button:
             id: th_tv
             x: 294
-            y: 412
+            y: 420
             width: 130
             height: 84
             on_press:
@@ -260,7 +260,7 @@ lvgl:
         - button:
             id: th_zw
             x: 432
-            y: 412
+            y: 420
             width: 130
             height: 84
             on_press:
@@ -273,7 +273,7 @@ lvgl:
         - button:
             id: th_str
             x: 570
-            y: 412
+            y: 420
             width: 130
             height: 84
             styles: st_keyo
@@ -287,7 +287,7 @@ lvgl:
         # ---- afvalrooster
         - obj:
             x: 18
-            y: 510
+            y: 518
             width: 474
             height: 192
             styles: st_pnl
@@ -323,7 +323,7 @@ lvgl:
         # ---- thermostaat (tik = Klimaat)
         - button:
             x: 506
-            y: 510
+            y: 518
             width: 196
             height: 192
             styles: st_pnl
@@ -349,4 +349,4 @@ lvgl:
               - label: {x: 104, y: 58, text: "DOEL", styles: st_lbl}
               - label: {id: th_kl_doel, x: 104, y: 76, text: "--°", text_font: f_m28}
               - obj: {id: th_kl_led, x: 16, y: 146, width: 9, height: 9, radius: 600, bg_color: 0x5A5D61, bg_opa: COVER, clickable: false}
-              - label: {id: th_kl_txt, x: 32, y: 142, width: 150, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xDDD8CF}
+              - label: {id: th_kl_txt, x: 32, y: 142, width: 150, long_mode: DOT, text: "", text_font: f_t13, text_color: 0xE8E4DC}

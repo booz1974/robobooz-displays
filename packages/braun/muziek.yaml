@@ -265,80 +265,80 @@ lvgl:
         # ---- toetsenrij: de oranje toets = waar je bent
         - button:
             x: 18
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_thuis
               - lambda: 'rb_nav("page_thuis");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "THUIS"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "THUIS"}
         - button:
             x: 133
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyo
             on_press:
               - lvgl.page.show: page_muziek
               - lambda: 'rb_nav("page_muziek");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0xFFE0CC}
-              - label: {align: CENTER, y: 5, text: "MUZIEK"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0xFFE0CC}
+              - label: {align: CENTER, y: 6, text: "MUZIEK"}
         - button:
             x: 248
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_licht
               - lambda: 'rb_nav("page_licht");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "LICHT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "LICHT"}
         - button:
             x: 363
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_klimaat
               - lambda: 'rb_nav("page_klimaat");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "KLIMAAT"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "KLIMAAT"}
         - button:
             x: 478
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_tv
               - lambda: 'rb_nav("page_tv");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "TV"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "TV"}
         - button:
             x: 593
-            y: 18
+            y: 10
             width: 107
-            height: 46
+            height: 66
             styles: st_keyd
             on_press:
               - lvgl.page.show: page_weer
               - lambda: 'rb_nav("page_weer");'
             widgets:
-              - obj: {styles: st_led, align: TOP_MID, y: 9, clickable: false, bg_color: 0x5A5D61}
-              - label: {align: CENTER, y: 5, text: "WEER"}
+              - obj: {styles: st_led, align: TOP_MID, y: 14, clickable: false, bg_color: 0x5A5D61}
+              - label: {align: CENTER, y: 6, text: "WEER"}
         # ---- hoes, titel, artiest
         - obj:
             x: 18
-            y: 78
+            y: 86
             width: 330
             height: 408
             styles: st_pnl
@@ -358,11 +358,11 @@ lvgl:
               - obj: {x: 16, y: 284, width: 7, height: 7, radius: 600, bg_color: "${c_oranje}", bg_opa: COVER}
               - label: {id: mz_status, x: 30, y: 282, width: 280, long_mode: DOT, text: "", styles: st_lbl}
               - label: {id: mz_titel, x: 16, y: 304, width: 296, height: 56, long_mode: DOT, text: "", text_font: f_t22}
-              - label: {id: mz_artiest, x: 16, y: 366, width: 296, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xDDD8CF}
+              - label: {id: mz_artiest, x: 16, y: 366, width: 296, long_mode: DOT, text: "", text_font: f_t15, text_color: 0xE8E4DC}
         # ---- volume: oranje draaiknop (draaien aan de ring), - / +
         - obj:
             x: 362
-            y: 78
+            y: 86
             width: 340
             height: 408
             styles: st_pnl
@@ -427,11 +427,11 @@ lvgl:
                   on_click: {script.execute: {id: mz_vol_stap, d: 3}}
                   widgets:
                     - label: {align: CENTER, text: "${i_plus}", text_font: i24}
-              - label: {x: 18, y: 360, width: 304, text_align: CENTER, text: "draai aan de ring, of tik - / +", text_font: f_t13, text_color: 0xB5B0A6}
+              - label: {x: 18, y: 360, width: 304, text_align: CENTER, text: "draai aan de ring, of tik - / +", text_font: f_t13, text_color: 0xC9C4BA}
         # ---- bediening
         - button:
             x: 18
-            y: 500
+            y: 508
             width: 165
             height: 70
             on_click: {script.execute: mz_vorige}
@@ -439,7 +439,7 @@ lvgl:
               - label: {align: CENTER, text: "${i_vorige}", text_font: i34}
         - button:
             x: 191
-            y: 500
+            y: 508
             width: 165
             height: 70
             styles: st_keyo
@@ -448,7 +448,7 @@ lvgl:
               - label: {id: mz_play_ic, align: CENTER, text: "${i_play}", text_font: i34}
         - button:
             x: 364
-            y: 500
+            y: 508
             width: 165
             height: 70
             on_click: {script.execute: mz_volgende}
@@ -456,7 +456,7 @@ lvgl:
               - label: {align: CENTER, text: "${i_volgende}", text_font: i34}
         - button:
             x: 537
-            y: 500
+            y: 508
             width: 165
             height: 70
             on_press:
@@ -471,10 +471,10 @@ lvgl:
               - label: {align: CENTER, y: -11, text: "${i_ster}", text_font: i24}
               - label: {align: CENTER, y: 16, text: "FAVORIETEN"}
         # ---- spelers: tik = de muziek naar deze speler; speelt hij hier al = pauze
-        - label: {x: 18, y: 584, text: "SPELER · TIK = MUZIEK GAAT HIERHEEN, NOG EENS = PAUZE", styles: st_lbl}
+        - label: {x: 18, y: 592, text: "SPELER · TIK = MUZIEK GAAT HIERHEEN, NOG EENS = PAUZE", styles: st_lbl}
         - button:
             x: 18
-            y: 604
+            y: 612
             width: 222
             height: 98
             on_click: {script.execute: {id: mz_speler, k: 0}}
@@ -484,7 +484,7 @@ lvgl:
               - label: {id: mz_sp0_st, align: TOP_MID, y: 62, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
             x: 248
-            y: 604
+            y: 612
             width: 222
             height: 98
             on_click: {script.execute: {id: mz_speler, k: 1}}
@@ -494,7 +494,7 @@ lvgl:
               - label: {id: mz_sp1_st, align: TOP_MID, y: 62, text: "", text_font: f_t15, text_letter_space: 0, text_color: 0x2F2C28}
         - button:
             x: 478
-            y: 604
+            y: 612
             width: 222
             height: 98
             on_click: {script.execute: {id: mz_speler, k: 2}}

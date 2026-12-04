@@ -9,7 +9,7 @@
 constexpr uint32_t RB_CREME = 0xEBE7DF, RB_CREME_RAND = 0xC9C3B8, RB_INKT = 0x232323;
 constexpr uint32_t RB_ORANJE = 0xF26A1B, RB_ORANJE_RAND = 0xC4520F, RB_ORANJE_INKT = 0x1A1A1A;
 constexpr uint32_t RB_DONKER = 0x3B3D40, RB_DONKER_RAND = 0x2B2D2F, RB_DONKER_INKT = 0xE9E4DA;
-constexpr uint32_t RB_LED_UIT = 0xB9B3A7, RB_LED_DONKER = 0x5A5D61, RB_LCD_TEKST = 0xEAE4D6;
+constexpr uint32_t RB_LED_UIT = 0xB9B3A7, RB_LED_DONKER = 0x5A5D61, RB_LCD_TEKST = 0xF4F0E8;
 
 // ---- toets in een stand zetten: 0 = crème, 1 = oranje (gekozen / aan), 2 = donker
 inline void rb_knop(lv_obj_t *k, int soort) {
