@@ -3,6 +3,11 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.3.3 — 2026-12-04 — bol weer zoals de eerste versie: draait langzamer naarmate het buiten
+#   kouder is ('Bol draaisnelheid' = snelheid bij 30°, -5° = 1%; standaard 40), en het
+#   thermostaat-maantje draait weer om de bol met een staart van stipjes: rood = stookt
+#   (sneller, langere staart), blauw = aan maar stookt niet, grijs = uit. Nieuw in HA:
+#   'Bol maan grootte'. (cpp/bol_braun.h)
 # v1.3.2 — 2026-12-04 — bol: de cirkel die bij aanraken groter wordt is weg. Deurbel sneller:
 #   eerste beeld al na 2,5 s vragen (was 4 s), daarna meteen het volgende zodra er een binnen
 #   is, en wachten op HA mag 15 s duren (was 6 s: het eerste beeld van de Eufy-stream duurt

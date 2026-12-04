@@ -127,13 +127,13 @@ number:
     entity_category: config
   - platform: template
     id: n_snelheid
-    name: "Bol draaisnelheid"   # met muziek 80% sneller
+    name: "Bol draaisnelheid"   # bij 30° buiten; kouder = langzamer (-5° = 1%); met muziek 80% sneller
     icon: mdi:rotate-3d-variant
     unit_of_measurement: "°/s"
     min_value: 2
-    max_value: 60
+    max_value: 120
     step: 1
-    initial_value: 14
+    initial_value: 40
     optimistic: true
     restore_value: true
     entity_category: config
@@ -146,6 +146,18 @@ number:
     max_value: 4
     step: 0.1
     initial_value: 2.2
+    optimistic: true
+    restore_value: true
+    entity_category: config
+  - platform: template
+    id: n_maan
+    name: "Bol maan grootte"   # maantje + staart van de thermostaat; 100% = zoals altijd
+    icon: mdi:moon-waning-crescent
+    unit_of_measurement: "%"
+    min_value: 50
+    max_value: 300
+    step: 10
+    initial_value: 100
     optimistic: true
     restore_value: true
     entity_category: config

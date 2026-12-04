@@ -16,6 +16,9 @@
 //   - loopt er op elke tel een felle band van boven naar beneden over de bol,
 //   - golft het oppervlak zachtjes, alsof de bol meetrilt.
 // Het display hoort de muziek niet zelf: het tempo is 'Rooster tempo' (BPM) in HA.
+// Zoals de eerste bol: draait langzamer naarmate het buiten kouder is, en om de bol draait
+// een maantje met een staart van stipjes: rood = de thermostaat stookt, blauw = aan maar
+// stookt niet, grijs = uit.
 
 // Eén beeld; aangeroepen door het interval van 16 ms (als 'Rustscherm' = Bol).
 // fase: 0 rust, 1 uiteenspatten, 2 LVGL-pagina's, 3 terug, 4 start heen, 5 start terug
@@ -144,9 +147,13 @@ inline void rb_bol_braun_tekenen() {
   golf += dt / (T * (1.0f - 0.35f * maat_sterk));
   if (golf > 1000.0f) golf -= 1000.0f;
 
-  float snel = n_snelheid->state;       // 'Bol draaisnelheid' (graden per seconde)
-  if (!(snel >= 1.0f)) snel = 14.0f;
-  hoek += snel * (1.0f + 0.8f * maat_sterk) * 0.01745329f * dt;
+  // snelheid volgt de buitentemperatuur (zoals de eerste bol): -5° of kouder = 1%,
+  // 30° of warmer = 100% van 'Bol draaisnelheid'; met muziek 80% sneller
+  float snel = n_snelheid->state;       // 'Bol draaisnelheid' (graden per seconde bij 30°)
+  if (!(snel >= 1.0f)) snel = 40.0f;
+  float tb = weer_t->state, pct = 0.35f;
+  if (!std::isnan(tb)) { pct = 0.01f + (tb + 5.0f) / 35.0f * 0.99f; if (pct < 0.01f) pct = 0.01f; if (pct > 1.0f) pct = 1.0f; }
+  hoek += snel * pct * (1.0f + 0.8f * maat_sterk) * 0.01745329f * dt;
   if (hoek > 6.2831853f) hoek -= 6.2831853f;
   const float knik = 0.35f + 0.06f * sinf(t_tot * 0.35f);
   const float ca = cosf(hoek), sa = sinf(hoek), ct = cosf(knik), st = sinf(knik);
@@ -346,6 +353,44 @@ inline void rb_bol_braun_tekenen() {
   // ---------------- bol in rust (directe route, alleen het vierkant van de bol)
   uint32_t t0 = micros();
   memcpy(d, achter, W * H * 3);
+
+  // ---- thermostaat-maantje: schuine baan om de bol, met een staart van stipjes
+  //   rood + langere staart = stookt (sneller), blauw = aan maar stookt niet, grijs = uit (kruipt)
+  static float maan = 0.0f;
+  const bool stookt = cl_actie->state == "heating";
+  const bool cv_aan = !cl_mode->state.empty() && cl_mode->state != "off" &&
+                      cl_mode->state != "unknown" && cl_mode->state != "unavailable";
+  const int stand = stookt ? 2 : (cv_aan ? 1 : 0);
+  maan += (stand == 2 ? 0.9f : (stand == 1 ? 0.45f : 0.12f)) * dt;
+  if (maan > 6.2831853f) maan -= 6.2831853f;
+  uint8_t mr, mg, mb;
+  if (stand == 2) { mr = 0xF0; mg = 0x50; mb = 0x3C; }
+  else if (stand == 1) { mr = 0x4C; mg = 0x8D; mb = 0xFF; }
+  else if (licht) { mr = 0x8C; mg = 0x8A; mb = 0x86; }
+  else { mr = 0x7A; mg = 0x7A; mb = 0x7E; }
+  // 'Bol maan grootte' (50..300%): maantje en staartpuntjes groter of kleiner
+  float mschaal = n_maan->state / 100.0f;
+  if (!(mschaal >= 0.5f)) mschaal = 1.0f;
+  if (mschaal > 3.0f) mschaal = 3.0f;
+  const int staart = stand == 2 ? 16 : 11;
+  // achter = true: alleen de stukjes achter de bol (die tekenen we vóór de puntjes)
+  auto maantje = [&](bool achter_kant) {
+    for (int j = staart; j >= 0; j--) {
+      const float a = maan - j * (stand == 2 ? 0.045f : 0.05f);
+      const float z = sinf(a);                          // > 0 = voor de bol
+      if ((z < 0.0f) != achter_kant) continue;
+      const float x = CX + cosf(a) * (RING - 14.0f - 4.0f * mschaal);
+      const float y = CY - 18.0f + z * 62.0f;
+      const bool achter_bol = z < 0.0f && fabsf(x - CX) < Rnu * 0.92f;
+      float f = z >= 0.0f ? 1.0f : (achter_bol ? 0.25f : 0.5f);
+      float rad;
+      if (j == 0) rad = 5.0f * mschaal;                 // het maantje zelf
+      else { f *= 0.85f * (1.0f - (float) j / (staart + 1)); rad = (j < 4 ? 2.0f : 1.3f) * mschaal; }
+      rondje(d, W, H, X0, Y0, x, y, rad, mb, mg, mr, f);
+    }
+  };
+  maantje(true);
+
   // eerst de achterkant, dan de voorkant (zo liggen de voorste puntjes er bovenop)
   for (int pas = 0; pas < 2; pas++)
     for (int i = 0; i < n; i++) {
@@ -357,6 +402,7 @@ inline void rb_bol_braun_tekenen() {
       kleur(i, sy, z2, b, g, r, rad);
       rondje(d, W, H, X0, Y0, sx, sy, rad, b, g, r, 1.0f);
     }
+  maantje(false);                       // het deel van de baan vóór de bol
   uint32_t t1 = micros();
   if (!lvgl_main->is_paused())
     static_cast<display::Display *>(my_display)
