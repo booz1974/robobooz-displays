@@ -174,10 +174,13 @@ lvgl:
             height: 300
             styles: st_lcd
             text_color: ${c_lcd_tekst}
-            on_press:
+            # kort tikken = terug naar het rooster; vasthouden = thema wisselen (automatisch / licht / donker)
+            on_short_click:
               - lambda: |-
                   if (id(bol_fase) == 2) id(bol_fase) = 5;
                   ESP_LOGI("nav", "klok: terug naar het rooster");
+            on_long_press:
+              - script.execute: thema_volgende
             widgets:
               - label: {id: th_datum, x: 20, y: 18, width: 200, long_mode: DOT, text: "", styles: st_lcdlbl}
               - label: {id: th_tijd, x: 16, y: 36, text: "--:--", text_font: f_m64}

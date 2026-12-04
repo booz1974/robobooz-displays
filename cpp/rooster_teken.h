@@ -49,7 +49,8 @@ inline void rb_rooster_tekenen() {
   auto ease_out = [](float u) { u = u < 0.0f ? 0.0f : (u > 1.0f ? 1.0f : u); float k = 1.0f - u; return 1.0f - k * k * k; };
   auto klem = [](float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); };
 
-  // ---- eenmalig: gaatjes en de achtergrond (pagina, plaat, ring) met zachte randen
+  // ---- eenmalig: de gaatjes; de achtergrond (pagina, plaat, ring) opnieuw bij een ander thema
+  static int achter_thema = -1;
   if (d == nullptr) {
     d = (uint8_t *) heap_caps_aligned_alloc(64, (W * H * 3 + 63) & ~63, MALLOC_CAP_SPIRAM);
     achter = (uint8_t *) heap_caps_malloc(W * H * 3, MALLOC_CAP_SPIRAM);
@@ -66,25 +67,35 @@ inline void rb_rooster_tekenen() {
         cs[n] = 1.0f; cb[n] = 0x40; cg[n] = 0x3D; cr[n] = 0x3B;
         n++;
       }
+    ESP_LOGI("rooster", "%d gaatjes", n);
+  }
+  const bool licht = rb_licht_nu;   // cpp/thema.h
+  if (achter_thema != (int) licht) {
+    achter_thema = (int) licht;
+    // donker: pagina 0x26282A, plaat 0x1E2022, ring 0x2E3033, randje 0x18191A
+    // licht:  pagina 0xF2F0EB, plaat 0xDCD8CF, ring 0xD0CBC1, randje 0xBDB8AE
+    const float P[3] = {licht ? 0xF2 : 0x26, licht ? 0xF0 : 0x28, licht ? 0xEB : 0x2A};
+    const float L[3] = {licht ? 0xDC : 0x1E, licht ? 0xD8 : 0x20, licht ? 0xCF : 0x22};
+    const float R[3] = {licht ? 0xD0 : 0x2E, licht ? 0xCB : 0x30, licht ? 0xC1 : 0x33};
+    const float Q[3] = {licht ? 0xBD : 0x18, licht ? 0xB8 : 0x19, licht ? 0xAE : 0x1A};
     for (int y = 0; y < H; y++)
       for (int x = 0; x < W; x++) {
         const float dx = X0 + x + 0.5f - CX, dy = Y0 + y + 0.5f - CY;
         const float r = sqrtf(dx * dx + dy * dy);
-        // pagina 0x26282A; plaat 0x1E2022 (rand iets donkerder, bovenkant het meest); ring 0x2E3033; randje 0x18191A
-        float R = 0x26, G = 0x28, B = 0x2A;
-        auto meng = [&](float r2, float g2, float b2, float a) { R += (r2 - R) * a; G += (g2 - G) * a; B += (b2 - B) * a; };
-        meng(0x18, 0x19, 0x1A, klem(RAND + 0.5f - r));
-        meng(0x2E, 0x30, 0x33, klem(RING + 0.5f - r));
+        float Rr = P[0], Gg = P[1], Bb = P[2];
+        auto meng = [&](float r2, float g2, float b2, float a) { Rr += (r2 - Rr) * a; Gg += (g2 - Gg) * a; Bb += (b2 - Bb) * a; };
+        meng(Q[0], Q[1], Q[2], klem(RAND + 0.5f - r));
+        meng(R[0], R[1], R[2], klem(RING + 0.5f - r));
         const float binnen = klem(PLAAT + 0.5f - r);
         if (binnen > 0.0f) {
           const float rand = klem(1.0f - (PLAAT - r) / 16.0f);               // 0 midden .. 1 rand
-          const float schaduw = 1.0f - rand * (0.35f + 0.25f * klem(-dy / PLAAT));
-          meng(0x1E * schaduw, 0x20 * schaduw, 0x22 * schaduw, binnen);
+          const float schaduw = 1.0f - rand * (licht ? 0.12f : 0.35f + 0.25f * klem(-dy / PLAAT));
+          meng(L[0] * schaduw, L[1] * schaduw, L[2] * schaduw, binnen);
         }
         uint8_t *q = achter + (y * W + x) * 3;
-        q[0] = (uint8_t) B; q[1] = (uint8_t) G; q[2] = (uint8_t) R;
+        q[0] = (uint8_t) Bb; q[1] = (uint8_t) Gg; q[2] = (uint8_t) Rr;
       }
-    ESP_LOGI("rooster", "%d gaatjes", n);
+    ESP_LOGI("rooster", "achtergrond %s", licht ? "licht" : "donker");
   }
 
   // rondje met zachte rand in een buffer (b, g, r), mengen met dekking a
@@ -149,7 +160,7 @@ inline void rb_rooster_tekenen() {
     const bool groen = kleuren && kans[i] < zon;
     const float Ar = groen ? 0x3D : 0xF2, Ag = groen ? 0xBE : 0x6A, Ab = groen ? 0x6A : 0x1B;
     const float Sr = groen ? 0x24 : 0x7A, Sg = groen ? 0x5E : 0x41, Sb = groen ? 0x3A : 0x26;   // nagloei
-    const float Gr = 0x3B, Gg = 0x3D, Gb = 0x40;                                             // gaatje in rust
+    const float Gr = licht ? 0xA8 : 0x3B, Gg = licht ? 0xA3 : 0x3D, Gb = licht ? 0x99 : 0x40;     // gaatje in rust
     float r, g, b, s;
     auto lerp = [](float a, float b2, float u) { return a + (b2 - a) * u; };
     if (p < 0.06f) { float u = p / 0.06f; r = lerp(Gr, Ar, u); g = lerp(Gg, Ag, u); b = lerp(Gb, Ab, u); s = 1.0f + 0.55f * u; }
@@ -202,7 +213,9 @@ inline void rb_rooster_tekenen() {
     for (int i = 0; i < n; i++) {
       ax[i] = gx[i]; ay[i] = gy[i];
       // gaatjes in rust worden even zichtbaar grijs-crème, zodat je ze ziet wegvliegen
-      if (cr[i] + cg[i] + cb[i] < 0x60 * 3) { cr[i] = 0x8A; cg[i] = 0x86; cb[i] = 0x7E; }
+      if (cs[i] <= 1.01f) {                       // gaatje in rust: goed zichtbaar maken
+        if (licht) { cr[i] = 0x6B; cg[i] = 0x66; cb[i] = 0x5D; } else { cr[i] = 0x8A; cg[i] = 0x86; cb[i] = 0x7E; }
+      }
       float dx = gx[i] - tx, dy = gy[i] - ty, afst = sqrtf(dx * dx + dy * dy);
       if (afst < 1.0f) { float h = rnd01() * 6.2831853f; dx = cosf(h); dy = sinf(h); afst = 1.0f; }
       else { dx /= afst; dy /= afst; }
@@ -245,7 +258,7 @@ inline void rb_rooster_tekenen() {
     if (off > 0) {                      // boven de pagina: de kleur van de pagina (geen zwart gat)
       for (int y = 0; y < off; y++) {
         uint8_t *q = F + y * RIJ;
-        for (int x = 0; x < 720; x++) { q[0] = 0x2A; q[1] = 0x28; q[2] = 0x26; q += 3; }
+        for (int x = 0; x < 720; x++) { q[0] = licht ? 0xEB : 0x2A; q[1] = licht ? 0xF0 : 0x28; q[2] = licht ? 0xF2 : 0x26; q += 3; }
       }
     }
     if (off < 720) memcpy(F + off * RIJ, S, (720 - off) * RIJ);
@@ -274,8 +287,9 @@ inline void rb_rooster_tekenen() {
       for (int i = 0; i < n; i++) {
         bereken(i);                     // doel = het rooster van nu
         const float e = ease_out((t - 0.15f - vertr[i]) / 0.75f);
-        // onderweg crème, aan het eind de kleur van het rooster
-        const uint8_t b = (uint8_t) (0x7E + (cb[i] - 0x7E) * e), g = (uint8_t) (0x86 + (cg[i] - 0x86) * e), r = (uint8_t) (0x8A + (cr[i] - 0x8A) * e);
+        // onderweg crème (licht thema: donkergrijs), aan het eind de kleur van het rooster
+        const float vb = licht ? 0x5D : 0x7E, vg = licht ? 0x66 : 0x86, vr = licht ? 0x6B : 0x8A;   // kleur onderweg
+        const uint8_t b = (uint8_t) (vb + (cb[i] - vb) * e), g = (uint8_t) (vg + (cg[i] - vg) * e), r = (uint8_t) (vr + (cr[i] - vr) * e);
         rondje(F, 720, 720, 0, 0, ax[i] + (gx[i] - ax[i]) * e, ay[i] + (gy[i] - ay[i]) * e, rmaat * cs[i], b, g, r, a);
       }
     }

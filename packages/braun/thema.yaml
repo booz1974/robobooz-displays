@@ -1,0 +1,69 @@
+# =====================================================================
+# ROBOBOOZ display-test (retro Braun) - licht en donker thema
+# In HA: 'Thema' = Automatisch (volgt de zon: overdag licht, na zonsondergang donker),
+# Licht of Donker. Op het display: klok op Thuis vasthouden = volgende keuze.
+# De kleuren wisselen in cpp/thema.h; LCD-vensters en toetsen blijven gelijk.
+# Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
+# =====================================================================
+
+select:
+  - platform: template
+    id: sel_thema
+    name: "Thema"
+    icon: mdi:theme-light-dark
+    options: ["Automatisch", "Licht", "Donker"]
+    initial_option: "Automatisch"
+    optimistic: true
+    restore_value: true
+    entity_category: config
+    on_value:
+      - script.execute: thema_kies
+
+text_sensor:
+  # zon: above_horizon / below_horizon
+  - platform: homeassistant
+    id: zon_stand
+    entity_id: sun.sun
+    internal: true
+    on_value:
+      - script.execute: thema_kies
+
+script:
+  - id: thema_kies
+    then:
+      - lambda: |-
+          const std::string k = id(sel_thema).current_option();
+          bool licht;
+          if (k == "Licht") licht = true;
+          else if (k == "Donker") licht = false;
+          else {
+            const std::string z = id(zon_stand).state;
+            if (z == "above_horizon") licht = true;
+            else if (z == "below_horizon") licht = false;
+            else {                                     // zon nog onbekend: op de klok (7-19 uur licht)
+              auto t = id(system_time).now();
+              licht = t.is_valid() && t.hour >= 7 && t.hour < 19;
+            }
+          }
+          lv_obj_t *const p[] = {id(page_bol)->obj, id(page_thuis)->obj, id(page_muziek)->obj, id(page_fav)->obj,
+                                 id(page_licht)->obj, id(page_klimaat)->obj, id(page_tv)->obj, id(page_weer)->obj,
+                                 id(page_uren)->obj};
+          rb_thema(licht, p, sizeof(p) / sizeof(p[0]));   // cpp/thema.h
+
+  # klok op Thuis vasthouden: Automatisch -> Licht -> Donker -> Automatisch
+  - id: thema_volgende
+    then:
+      - lambda: |-
+          const std::string k = id(sel_thema).current_option();
+          const char *v = k == "Automatisch" ? "Licht" : (k == "Licht" ? "Donker" : "Automatisch");
+          auto c = id(sel_thema).make_call();
+          c.set_option(v);
+          c.perform();
+          ESP_LOGI("thema", "gekozen op het display: %s", v);
+
+interval:
+  # elke minuut: zon/klok nakijken (doet niets als het thema al goed staat); eerste keer na 3 s
+  - interval: 60s
+    startup_delay: 3s
+    then:
+      - script.execute: thema_kies

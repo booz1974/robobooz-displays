@@ -3,6 +3,12 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.1.0 — 2026-12-04 — licht en donker thema. In HA: 'Thema' = Automatisch (volgt de zon:
+#   overdag licht, na zonsondergang donker), Licht of Donker; op het display: klok op Thuis
+#   vasthouden = volgende keuze. Licht: lichte pagina's en panelen, donkere tekst; de
+#   LCD-vensters blijven donkerblauw en de toetsen crème/oranje/donker, zoals bij een witte
+#   Braun. Het rooster krijgt een lichte plaat met grijze gaatjes. (cpp/thema.h,
+#   packages/braun/thema.yaml)
 # v1.0.2 — 2026-12-04 — TV: logo's op de app-toetsen. Ze komen uit je eigen HA-map
 #   /config/www/robobooz/tv/ (netflix.png, nlziet.png, prime.png, disney.png, spotify.png,
 #   youtube.png; vierkant, wordt 84x84); ontbreekt er een, dan blijft de kleurstreep + naam.
@@ -64,7 +70,7 @@
 # Opbouw: dit bestand bevat alleen de kern (naam, opstarten, substitutions, klok,
 #   letters, LVGL-thema en stijlen); de rest komt uit packages/ en cpp/:
 #   packages/p4-hardware.yaml, packages/braun/<scherm>.yaml,
-#   cpp/rooster_teken.h (rooster + overgang), cpp/bol_flush.h (beeldbuffers + snelle
+#   cpp/rooster_teken.h (rooster + overgang), cpp/thema.h (licht/donker), cpp/bol_flush.h (beeldbuffers + snelle
 #   flush), cpp/braun.h (toetsen, navigatie, hoes), cpp/parsers.h (HA, Buienradar, MA).
 #   Zet packages/, cpp/ (en display/) naast deze yaml in /config/esphome/.
 #
@@ -99,6 +105,7 @@ esphome:
   includes:
     - cpp/parsers.h
     - cpp/braun.h
+    - cpp/thema.h
     - cpp/bol_flush.h
     - cpp/rooster_teken.h
   on_boot:
@@ -124,6 +131,7 @@ packages:
   klimaat: !include packages/braun/klimaat.yaml
   tv: !include packages/braun/tv.yaml
   weer: !include packages/braun/weer.yaml
+  thema: !include packages/braun/thema.yaml
 
 substitutions:
   ha_url: !secret ha_url   # bv. "http://192.168.1.100:8123" (voor hoesjes via de HA-proxy)
