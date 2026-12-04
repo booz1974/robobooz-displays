@@ -3,6 +3,10 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.3.4 — 2026-12-04 — TV-logo's blijven staan: een logo dat binnen is wordt niet meer elk uur
+#   opnieuw gedownload (dan gooide het display het oude plaatje eerst weg, en bij een groot
+#   bestand zoals disney.png of youtube.png bleef de toets dan leeg). Elk uur worden alleen
+#   ontbrekende logo's opnieuw geprobeerd; de waakhond wacht nu 40 s per logo (was 15 s).
 # v1.3.3 — 2026-12-04 — bol weer zoals de eerste versie: draait langzamer naarmate het buiten
 #   kouder is ('Bol draaisnelheid' = snelheid bij 30°, -5° = 1%; standaard 40), en het
 #   thermostaat-maantje draait weer om de bol met een staart van stipjes: rood = stookt

@@ -7,8 +7,10 @@
 # logo's op de app-toetsen: uit je eigen HA-map /config/www/robobooz/ (niet in deze repo:
 # het zijn merkbeelden). Vierkante PNG, bv. 256x256; het display verkleint naar 84x84.
 # Ontbreekt een bestand, dan blijft de toets met de kleurstreep en de naam.
-# Ze worden na het opstarten één voor één geladen, en daarna elk uur opnieuw (nieuwe plaatjes
-# verschijnen dus vanzelf).
+# Ze worden na het opstarten één voor één geladen; elk uur wordt een logo dat nog ontbreekt
+# opnieuw geprobeerd. Een logo dat er staat blijft staan (een nieuw plaatje: display herstarten).
+# Houd ze klein (256x256 of kleiner): een groot plaatje (bv. 2000x2000) kost het display
+# veel tijd en geheugen om te verkleinen en lukt dan soms niet.
 image:
   - platform: online_image
     id: tvlogo0
@@ -23,11 +25,11 @@ image:
       - lvgl.widget.show: tv_a0_img
       - lvgl.widget.hide: tv_a0_strip
       - lvgl.label.update: {id: tv_a0_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
-      - lambda: 'ESP_LOGI("tv", "logo netflix.png geladen");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'id(tv_logo_ok) |= 1; ESP_LOGI("tv", "logo netflix.png geladen");'
+      - lambda: 'if (id(tv_logo_i) == 0) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
     on_error:
       - lambda: 'ESP_LOGW("tv", "logo netflix.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'if (id(tv_logo_i) == 0) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
   - platform: online_image
     id: tvlogo1
     url: "${ha_url}/local/robobooz/nlziet.png"
@@ -41,11 +43,11 @@ image:
       - lvgl.widget.show: tv_a1_img
       - lvgl.widget.hide: tv_a1_strip
       - lvgl.label.update: {id: tv_a1_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
-      - lambda: 'ESP_LOGI("tv", "logo nlziet.png geladen");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'id(tv_logo_ok) |= 2; ESP_LOGI("tv", "logo nlziet.png geladen");'
+      - lambda: 'if (id(tv_logo_i) == 1) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
     on_error:
       - lambda: 'ESP_LOGW("tv", "logo nlziet.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'if (id(tv_logo_i) == 1) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
   - platform: online_image
     id: tvlogo2
     url: "${ha_url}/local/robobooz/prime.png"
@@ -59,11 +61,11 @@ image:
       - lvgl.widget.show: tv_a2_img
       - lvgl.widget.hide: tv_a2_strip
       - lvgl.label.update: {id: tv_a2_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
-      - lambda: 'ESP_LOGI("tv", "logo prime.png geladen");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'id(tv_logo_ok) |= 4; ESP_LOGI("tv", "logo prime.png geladen");'
+      - lambda: 'if (id(tv_logo_i) == 2) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
     on_error:
       - lambda: 'ESP_LOGW("tv", "logo prime.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'if (id(tv_logo_i) == 2) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
   - platform: online_image
     id: tvlogo3
     url: "${ha_url}/local/robobooz/disney.png"
@@ -77,11 +79,11 @@ image:
       - lvgl.widget.show: tv_a3_img
       - lvgl.widget.hide: tv_a3_strip
       - lvgl.label.update: {id: tv_a3_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
-      - lambda: 'ESP_LOGI("tv", "logo disney.png geladen");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'id(tv_logo_ok) |= 8; ESP_LOGI("tv", "logo disney.png geladen");'
+      - lambda: 'if (id(tv_logo_i) == 3) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
     on_error:
       - lambda: 'ESP_LOGW("tv", "logo disney.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'if (id(tv_logo_i) == 3) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
   - platform: online_image
     id: tvlogo4
     url: "${ha_url}/local/robobooz/kpn.png"
@@ -95,11 +97,11 @@ image:
       - lvgl.widget.show: tv_a4_img
       - lvgl.widget.hide: tv_a4_strip
       - lvgl.label.update: {id: tv_a4_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
-      - lambda: 'ESP_LOGI("tv", "logo kpn.png geladen");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'id(tv_logo_ok) |= 16; ESP_LOGI("tv", "logo kpn.png geladen");'
+      - lambda: 'if (id(tv_logo_i) == 4) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
     on_error:
       - lambda: 'ESP_LOGW("tv", "logo kpn.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'if (id(tv_logo_i) == 4) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
   - platform: online_image
     id: tvlogo5
     url: "${ha_url}/local/robobooz/youtube.png"
@@ -113,34 +115,40 @@ image:
       - lvgl.widget.show: tv_a5_img
       - lvgl.widget.hide: tv_a5_strip
       - lvgl.label.update: {id: tv_a5_naam, text_font: f_key, text_letter_space: 2, align: TOP_MID, y: 104}
-      - lambda: 'ESP_LOGI("tv", "logo youtube.png geladen");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'id(tv_logo_ok) |= 32; ESP_LOGI("tv", "logo youtube.png geladen");'
+      - lambda: 'if (id(tv_logo_i) == 5) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
     on_error:
       - lambda: 'ESP_LOGW("tv", "logo youtube.png niet gelukt (bestaat hij, en is het echt een PNG?)");'
-      - script.execute: tv_logo_volgende
+      - lambda: 'if (id(tv_logo_i) == 5) id(tv_logo_volgende).execute();   // (te laat na de waakhond: niets doen)'
 
 globals:
   - id: tv_logo_i          # welk logo nu geladen wordt (0..5)
     type: int
     initial_value: "0"
-  - id: tv_logo_t0         # wanneer dat logo begon (na 15 s zonder antwoord: door naar het volgende)
+  - id: tv_logo_t0         # wanneer dat logo begon (na 40 s zonder antwoord: door naar het volgende)
     type: uint32_t
+    initial_value: "0"
+  - id: tv_logo_ok         # welke logo's binnen zijn (bit 0 = netflix ... bit 5 = youtube)
+    type: uint8_t
     initial_value: "0"
 
 interval:
+  # Logo's laden: na het opstarten, en daarna elk uur alleen de logo's die nog ontbreken.
+  # Een logo dat er staat wordt niet opnieuw gedownload: bij opnieuw downloaden gooit het
+  # display het oude plaatje eerst weg, en lukt het dan niet (groot bestand), dan is de toets leeg.
   - interval: 1h
     startup_delay: 45s
     then:
       - lambda: |-
-          id(tv_logo_i) = 0;
-          id(tv_logo_t0) = millis();
-          id(tvlogo0)->update();
-  # waakhond: blijft een logo hangen (bv. geen echte PNG), na 15 s door naar het volgende
+          if (id(tv_logo_ok) == 0x3F || id(tv_logo_t0) != 0) return;   // alles binnen, of al bezig
+          id(tv_logo_i) = -1;
+          id(tv_logo_volgende).execute();
+  # waakhond: blijft een logo hangen (bv. heel groot of geen echte PNG), na 40 s door naar het volgende
   - interval: 5s
     then:
       - lambda: |-
           if (id(tv_logo_i) >= 6 || id(tv_logo_t0) == 0) return;
-          if (millis() - id(tv_logo_t0) < 15000) return;
+          if (millis() - id(tv_logo_t0) < 40000) return;
           ESP_LOGW("tv", "logo %d hangt: door naar het volgende", id(tv_logo_i));
           id(tv_logo_volgende).execute();
 
@@ -210,10 +218,12 @@ script:
   - id: tv_logo_volgende
     then:
       - lambda: |-
+          // volgende logo dat nog niet binnen is
           id(tv_logo_i) += 1;
+          while (id(tv_logo_i) < 6 && (id(tv_logo_ok) & (1 << id(tv_logo_i)))) id(tv_logo_i) += 1;
           online_image::OnlineImage *l[6] = {id(tvlogo0), id(tvlogo1), id(tvlogo2), id(tvlogo3), id(tvlogo4), id(tvlogo5)};
           if (id(tv_logo_i) < 6) { id(tv_logo_t0) = millis(); l[id(tv_logo_i)]->update(); }
-          else id(tv_logo_t0) = 0;
+          else { id(tv_logo_t0) = 0; ESP_LOGI("tv", "logo's klaar (binnen: 0x%02X van 0x3F)", id(tv_logo_ok)); }
 
   - id: tv_home
     then:
