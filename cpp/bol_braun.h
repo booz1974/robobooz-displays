@@ -34,7 +34,7 @@ inline void rb_bol_braun_tekenen() {
   }
 
   // zelfde vierkant als het rooster: midden (360,300)
-  constexpr float CX = 360.0f, CY = 300.0f, R = 212.0f, RING = 246.0f;
+  constexpr float CX = 360.0f, CY = 300.0f, R = 212.0f, RING = 246.0f;   // RING: buitenkant van de maanbaan
   constexpr int X0 = 106, Y0 = 46, W = 508, H = 508;
   constexpr int RIJ = 720 * 3;
   constexpr int MAXN = 1500;
@@ -60,24 +60,14 @@ inline void rb_bol_braun_tekenen() {
     if (d == nullptr || achter == nullptr) { ESP_LOGE("bol", "geheugen bol MISLUKT"); d = nullptr; return; }
   }
 
-  // ---- achtergrond: paginakleur met een dun ringetje om de bol; opnieuw bij een ander thema
+  // ---- achtergrond: alleen de paginakleur (zonder ringetje); opnieuw bij een ander thema
   const bool licht = rb_licht_nu;       // cpp/thema.h
   static int achter_thema = -1;
   // paginakleur (b, g, r)
   const uint8_t PB = licht ? 0xEB : 0x2A, PG = licht ? 0xF0 : 0x28, PR = licht ? 0xF2 : 0x26;
   if (achter_thema != (int) licht) {
     achter_thema = (int) licht;
-    const float RB = licht ? 0xC9 : 0x36, RG = licht ? 0xCD : 0x38, RR = licht ? 0xD0 : 0x3B;   // ringetje
-    for (int y = 0; y < H; y++)
-      for (int x = 0; x < W; x++) {
-        const float dx = X0 + x + 0.5f - CX, dy = Y0 + y + 0.5f - CY;
-        const float r = sqrtf(dx * dx + dy * dy);
-        const float a = klem(1.0f - fabsf(r - RING) / 1.2f);
-        uint8_t *q = achter + (y * W + x) * 3;
-        q[0] = (uint8_t) (PB + (RB - PB) * a);
-        q[1] = (uint8_t) (PG + (RG - PG) * a);
-        q[2] = (uint8_t) (PR + (RR - PR) * a);
-      }
+    for (int k = 0; k < W * H; k++) { uint8_t *q = achter + k * 3; q[0] = PB; q[1] = PG; q[2] = PR; }
     ESP_LOGI("bol", "achtergrond %s", licht ? "licht" : "donker");
   }
 

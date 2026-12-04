@@ -3,6 +3,7 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.3.5 — 2026-12-04 — bol: het dunne lijntje om de bol is weg (alleen de paginakleur erachter).
 # v1.3.4 — 2026-12-04 — TV-logo's blijven staan: een logo dat binnen is wordt niet meer elk uur
 #   opnieuw gedownload (dan gooide het display het oude plaatje eerst weg, en bij een groot
 #   bestand zoals disney.png of youtube.png bleef de toets dan leeg). Elk uur worden alleen
