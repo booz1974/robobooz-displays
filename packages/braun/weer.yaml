@@ -343,7 +343,7 @@ script:
             pt[0].x = 150; pt[0].y = 196;
             pt[1].x = (lv_value_precise_t) lroundf(150.0f + cosf(h) * 150.0f);
             pt[1].y = (lv_value_precise_t) lroundf(196.0f + sinf(h) * 150.0f);
-            lv_line_set_points((lv_obj_t *) id(en_naald), pt, 2);
+            lv_line_set_points(id(en_naald)->obj, pt, 2);   // een lijn is in ESPHome een omhulsel: het LVGL-object zit in ->obj
           }
           char zw[16], zp[40];
           snprintf(zw, sizeof(zw), "%d W", (int) lroundf(pv));

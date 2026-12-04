@@ -3,6 +3,10 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.0.1 — 2026-12-04 — crash opgelost: de naald van de stroommeter (Weer) werd via een
+#   verkeerde omzetting aangestuurd (een lijn is in ESPHome een omhulsel om het LVGL-object).
+#   Bij de eerste stroomwaarde uit HA liep het display vast en zette de ESP32 de vorige
+#   versie terug. Nu via ->obj.
 # v1.0.0 — 2026-12-03 — nieuw uiterlijk: retro Braun (zoals een oude Braun-versterker:
 #   antraciet panelen, crème toetsen met een ledje, blauwe LCD-vensters, oranje knoppen).
 #   Rustscherm: luidsprekerrooster (was de deeltjesbol). ~580 gaatjes in een ronde plaat;
