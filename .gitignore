@@ -6,3 +6,10 @@ __pycache__/
 
 # merkbeelden voor de tv-toetsen van display-test: alleen lokaal in HA, niet in deze openbare repo
 www/robobooz/tv/*.png
+www/robobooz/netflix.png
+www/robobooz/nlziet.png
+www/robobooz/prime.png
+www/robobooz/disney.png
+www/robobooz/kpn.png
+www/robobooz/spotify.png
+www/robobooz/youtube.png

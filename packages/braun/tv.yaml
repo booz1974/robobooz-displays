@@ -4,7 +4,7 @@
 # Hoort bij display-test.yaml; zie de kop daar voor versie en geschiedenis.
 # =====================================================================
 
-# logo's op de app-toetsen: uit je eigen HA-map /config/www/robobooz/tv/ (niet in deze repo:
+# logo's op de app-toetsen: uit je eigen HA-map /config/www/robobooz/ (niet in deze repo:
 # het zijn merkbeelden). Vierkante PNG, bv. 256x256; het display verkleint naar 84x84.
 # Ontbreekt een bestand, dan blijft de toets met de kleurstreep en de naam.
 # Ze worden na het opstarten één voor één geladen, en daarna elk uur opnieuw (nieuwe plaatjes
@@ -12,7 +12,7 @@
 image:
   - platform: online_image
     id: tvlogo0
-    url: "${ha_url}/local/robobooz/tv/netflix.png"
+    url: "${ha_url}/local/robobooz/netflix.png"
     format: PNG
     type: RGB565
     transparency: alpha_channel
@@ -28,7 +28,7 @@ image:
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo1
-    url: "${ha_url}/local/robobooz/tv/nlziet.png"
+    url: "${ha_url}/local/robobooz/nlziet.png"
     format: PNG
     type: RGB565
     transparency: alpha_channel
@@ -44,7 +44,7 @@ image:
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo2
-    url: "${ha_url}/local/robobooz/tv/prime.png"
+    url: "${ha_url}/local/robobooz/prime.png"
     format: PNG
     type: RGB565
     transparency: alpha_channel
@@ -60,7 +60,7 @@ image:
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo3
-    url: "${ha_url}/local/robobooz/tv/disney.png"
+    url: "${ha_url}/local/robobooz/disney.png"
     format: PNG
     type: RGB565
     transparency: alpha_channel
@@ -76,7 +76,7 @@ image:
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo4
-    url: "${ha_url}/local/robobooz/tv/spotify.png"
+    url: "${ha_url}/local/robobooz/kpn.png"
     format: PNG
     type: RGB565
     transparency: alpha_channel
@@ -92,7 +92,7 @@ image:
       - script.execute: tv_logo_volgende
   - platform: online_image
     id: tvlogo5
-    url: "${ha_url}/local/robobooz/tv/youtube.png"
+    url: "${ha_url}/local/robobooz/youtube.png"
     format: PNG
     type: RGB565
     transparency: alpha_channel
@@ -133,7 +133,7 @@ script:
           struct A { const char *key, *naam; int toets; };   // toets = app-toets op het tv-scherm (-1 = geen)
           static const A apps[] = {
             {"nlziet", "NLZIET", 1}, {"netflix", "NETFLIX", 0}, {"amazon", "PRIME", 2}, {"avod", "PRIME", 2},
-            {"primevideo", "PRIME", 2}, {"disney", "DISNEY+", 3}, {"spotify", "SPOTIFY", 4}, {"kpn", "KPN", -1},
+            {"primevideo", "PRIME", 2}, {"disney", "DISNEY+", 3}, {"spotify", "SPOTIFY", -1}, {"kpn", "KPN", 4},
             {"hbo", "HBO MAX", -1}, {"wbd", "HBO MAX", -1}, {"videoland", "VIDEOLAND", -1}, {"youtube", "YOUTUBE", 5}};
           const std::string &ts = id(tv_st).state;
           bool on = !(ts.empty() || ts == "off" || ts == "standby" || ts == "unavailable" || ts == "unknown");
@@ -417,11 +417,12 @@ lvgl:
                   y: 191
                   width: 210
                   height: 141
-                  on_click: {script.execute: {id: tv_app_start, adres: "spotify://"}}
+                  # KPN TV+ (Android TV-app com.kpn.kpnandroidtv; HA start hem op zijn app-naam)
+                  on_click: {script.execute: {id: tv_app_start, adres: "com.kpn.kpnandroidtv"}}
                   widgets:
-                    - obj: {id: tv_a4_strip, align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x1ED760, bg_opa: COVER, clickable: false}
+                    - obj: {id: tv_a4_strip, align: TOP_MID, y: 30, width: 56, height: 7, radius: 3, bg_color: 0x00C850, bg_opa: COVER, clickable: false}
                     - image: {id: tv_a4_img, align: TOP_MID, y: 14, src: tvlogo4, hidden: true}
-                    - label: {id: tv_a4_naam, align: CENTER, y: 2, text: "SPOTIFY", text_font: f_t22, text_letter_space: 3}
+                    - label: {id: tv_a4_naam, align: CENTER, y: 2, text: "KPN", text_font: f_t22, text_letter_space: 3}
                     - obj: {id: tv_a4_led, styles: st_led, align: BOTTOM_MID, y: -12, clickable: false}
               - button:
                   ext_click_area: 6   # iets ruimer tikken dan je ziet

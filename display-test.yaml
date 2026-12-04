@@ -3,6 +3,9 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.2.1 — 2026-12-04 — TV: SPOTIFY-toets vervangen door KPN (KPN TV+, Android TV-app
+#   com.kpn.kpnandroidtv, groene streep). Logo's nu uit /config/www/robobooz/ (zonder tv/):
+#   netflix.png, nlziet.png, prime.png, disney.png, kpn.png, youtube.png.
 # v1.2.0 — 2026-12-04 — geheime intercom (op Muziek de hoes 2 s vasthouden), zoals op
 #   display-woonkamer maar in Braun-stijl: 12 kanalen op een oranje draaiknop (- / +),
 #   PUSH TO TALK (script.intercom_zend), ontvanger HIER (de speaker van dit display, in HA
@@ -73,7 +76,7 @@
 #   Klimaat: LCD met doeltemperatuur, binnen, stand en buiten; oranje draaiknop en - / +
 #     (stappen van 0,5°, na 1 s verstuurd); AAN / UIT / ECO; zonwering eettafel.
 #   TV: LCD met de app die speelt, afstandsbediening met aan/uit en HOME, app-toetsen
-#     NETFLIX, NLZIET, PRIME, DISNEY+, SPOTIFY en (nieuw) YOUTUBE.
+#     NETFLIX, NLZIET, PRIME, DISNEY+, SPOTIFY (sinds v1.2.1: KPN) en (nieuw) YOUTUBE.
 #   Weer: nu (met de rustige weer-puntjes), regen komende 2 uur, 5 dagen, toets PER UUR;
 #     stroom: draaispoelmeter (terug <-> net), zon nu, kosten, stroom, gas en water vandaag.
 #   Per uur (nieuw scherm): 8 uur vooruit met tijd, icoon, temperatuur en een
