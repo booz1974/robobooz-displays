@@ -3,6 +3,13 @@
 # Ontwerp en bouw: Jeroen van Sonsbeek
 #
 # display-test - Waveshare ESP32-P4-WIFI6-Touch-LCD-4B (720x720)
+# v1.5.0 — 2026-12-05 — de maat van de muziek hoort het display nu zelf, met zijn eigen microfoons
+#   (ES7210, I2C 0x40, data GPIO11, full duplex met de speaker op 48 kHz). Speelt er muziek in de
+#   woonkamer, dan luistert hij naar de bassdrum, zoekt het tempo (70..180 BPM) en het moment van de
+#   tel, en laat de band over de bol (en de klap van het rooster) daarop vallen. Hoort hij geen
+#   duidelijke maat, dan telt hij op 'Rooster tempo'. Geluid blijft op het display (niets opgeslagen
+#   of verstuurd). Nieuw in HA: 'Maat via microfoon' (aan/uit) en 'Gehoorde maat' (BPM).
+#   (cpp/beat.h, packages/braun/beat.yaml)
 # v1.4.2 — 2026-12-04 — afvalrooster op Thuis: een afvalbak-icoontje in de kleur van de bak
 #   (papier blauw, GFT groen, PMD oranje, restafval grijs; PMD + rest samen = twee bakjes).
 # v1.4.1 — 2026-12-04 — bol: bij -5° of kouder draait hij op 10% van 'Bol draaisnelheid' (was 1%),
@@ -133,7 +140,7 @@
 # Opbouw: dit bestand bevat alleen de kern (naam, opstarten, substitutions, klok,
 #   letters, LVGL-thema en stijlen); de rest komt uit packages/ en cpp/:
 #   packages/p4-hardware.yaml, packages/braun/<scherm>.yaml,
-#   cpp/bol_braun.h (bol + overgang), cpp/rooster_teken.h (rooster + overgang), cpp/thema.h (licht/donker), cpp/bol_flush.h (beeldbuffers + snelle
+#   cpp/beat.h (maat horen met de microfoon), cpp/bol_braun.h (bol + overgang), cpp/rooster_teken.h (rooster + overgang), cpp/thema.h (licht/donker), cpp/bol_flush.h (beeldbuffers + snelle
 #   flush), cpp/braun.h (toetsen, navigatie, hoes), cpp/parsers.h (HA, Buienradar, MA).
 #   Zet packages/, cpp/ (en display/) naast deze yaml in /config/esphome/.
 #
@@ -170,6 +177,7 @@ esphome:
     - cpp/braun.h
     - cpp/thema.h
     - cpp/bol_flush.h
+    - cpp/beat.h
     - cpp/rooster_teken.h
     - cpp/bol_braun.h
   on_boot:
@@ -198,6 +206,7 @@ packages:
   deurbel: !include packages/braun/deurbel.yaml
   intercom: !include packages/braun/intercom.yaml
   thema: !include packages/braun/thema.yaml
+  beat: !include packages/braun/beat.yaml
 
 substitutions:
   ha_url: !secret ha_url   # bv. "http://192.168.1.100:8123" (voor hoesjes via de HA-proxy)

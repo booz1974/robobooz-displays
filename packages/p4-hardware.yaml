@@ -133,7 +133,8 @@ touchscreen:
 #   I2C (gedeeld met touch) GPIO7/8, ES8311 op 0x18;
 #   I2S MCLK GPIO13, BCLK GPIO12, LRCK GPIO10, DOUT (naar ES8311 DSDIN) GPIO9;
 #   versterker aan/uit (PA_CTRL) GPIO53, hoog = aan. Speaker: MX1.25, 8 ohm 2 W.
-#   (ES8311 ASDOUT = GPIO11 en de ES7210-microfoons gebruiken we niet.)
+#   ES7210-microfoons (I2C 0x40, data GPIO11): alleen in display-test (Braun), voor de maat van de
+#   muziek, zie packages/braun/beat.yaml.
 # Twee ingangen: muziek (Sendspin uit Music Assistant, of een URL uit HA) en
 # aankondigingen (intercom); een mixer zet de muziek zachter tijdens een bericht.
 i2s_audio:

@@ -137,10 +137,9 @@ inline void rb_rooster_tekenen() {
 
   // maat: tellen op 'Rooster tempo' (BPM); bij muziek zachtjes aan, zonder muziek uitfaden
   static float tel = 0.0f, maat_sterk = 0.0f;
-  float bpm = n_bpm->state;
+  float bpm = n_bpm->state;                 // als de microfoon geen maat hoort
   if (!(bpm >= 40.0f)) bpm = 118.0f;
-  tel += dt * bpm / 60.0f;
-  if (tel > 4000.0f) tel -= 4000.0f;
+  rb_beat_tel(dt, tel, bpm, sw_beat->state);   // cpp/beat.h: de maat die de microfoon hoort
   maat_sterk += ((muziek ? 1.0f : 0.0f) - maat_sterk) * fminf(1.0f, dt * 1.5f);
   const float tel_fase = tel - floorf(tel);                         // 0..1 binnen de tel
   const bool eerste = ((int) floorf(tel)) % 4 == 0;                 // elke 4e tel sterker

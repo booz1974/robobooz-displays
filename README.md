@@ -68,6 +68,7 @@ Ontwerp en idee: **Jeroen van Sonsbeek**
 | `packages/braun/weer.yaml` | Weer + stroom (uit `sensor.display_energie`) en Per uur; ook de bewegende weer-puntjes |
 | `ha/display-test.yaml` | Naslag: wat er in Home Assistant voor nodig is (de drie display-sensoren, `shell_command.robobooz_itunes`, `script.display_teevee`). Hoort niet in `/config/esphome/` |
 | `cpp/rooster_teken.h` | Het rooster en de overgang (direct naar het scherm, buiten LVGL om) |
+| `cpp/beat.h`, `packages/braun/beat.yaml` | De maat van de muziek horen met de microfoons van het display (ES7210): tempo en moment van de tel voor bol en rooster; *Maat via microfoon* aan/uit, *Gehoorde maat* in HA. Geluid blijft op het display |
 | `cpp/bol_braun.h` | De deeltjesbol in Braun-stijl (met beweging op de muziek) en de overgang; *Rustscherm* in HA kiest bol of rooster |
 | `cpp/bol_flush.h` | Beeldbuffers en de snelle omzetting van LVGL (16-bit) naar het paneel (24-bit) |
 | `cpp/thema.h` | Licht en donker thema: wisselt de gedeelde stijlen en de eigen kleuren op alle pagina's (LCD-vensters en toetsen blijven) |

@@ -1,0 +1,66 @@
+# ROBOBOOZ display-test (retro Braun) — de maat van de muziek horen met de microfoons van het display
+# Onderdeel van display-test.yaml (zie de kop daar). De rekenkunde staat in cpp/beat.h.
+#
+# Op het bord zit naast de ES8311 (speaker) een ES7210 met twee microfoontjes (I2C 0x40, data op
+# GPIO11, dezelfde I2S-klokken als de speaker, dus ook 48 kHz). Het display luistert alleen als er
+# in de woonkamer muziek speelt én 'Maat via microfoon' aan staat. Het geluid blijft op het
+# display: er wordt alleen gekeken wanneer de bassdrum klinkt; niets wordt opgeslagen of verstuurd.
+
+audio_adc:
+  - platform: es7210
+    id: es7210_adc
+    i2c_id: touch_bus
+    address: 0x40
+    bits_per_sample: 16bit
+    sample_rate: 48000
+    mic_gain: 24db
+
+microphone:
+  - platform: i2s_audio
+    id: rb_mic
+    i2s_audio_id: i2s_audio_bus
+    i2s_din_pin: GPIO11
+    adc_type: external
+    sample_rate: 48000
+    bits_per_sample: 16bit
+    channel: left
+    on_data:
+      - lambda: 'rb_beat_voed(x.data(), x.size(), 1, 48000);   // cpp/beat.h'
+
+switch:
+  - platform: template
+    id: sw_beat
+    name: "Maat via microfoon"   # uit = bol en rooster tellen op 'Rooster tempo'
+    icon: mdi:microphone-variant
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    entity_category: config
+
+sensor:
+  - platform: template
+    id: beat_bpm
+    name: "Gehoorde maat"   # het tempo dat de microfoon hoort (leeg = geen duidelijke maat)
+    icon: mdi:metronome-tick
+    unit_of_measurement: "BPM"
+    accuracy_decimals: 0
+    update_interval: 5s
+    entity_category: diagnostic
+    lambda: |-
+      if (rbbeat::zeker < 0.12f || (micros() - rbbeat::goed_us) > 3000000u) return NAN;
+      return rbbeat::bpm;
+
+interval:
+  # elke halve seconde: microfoon aan/uit (alleen bij muziek) en de maat uitrekenen
+  - interval: 500ms
+    then:
+      - lambda: |-
+          const bool luister = id(sw_beat).state && id(mz_speelt);
+          if (luister && !id(rb_mic).is_running()) { id(rb_mic).start(); ESP_LOGI("maat", "microfoon aan"); }
+          else if (!luister && id(rb_mic).is_running()) { id(rb_mic).stop(); ESP_LOGI("maat", "microfoon uit"); }
+          if (!luister) return;
+          rb_beat_analyse();   // cpp/beat.h
+          static uint32_t log_t = 0;
+          if (millis() - log_t > 10000) {
+            log_t = millis();
+            ESP_LOGI("maat", "niveau %.0f dB, %.0f BPM, zekerheid %.2f", rbbeat::niveau_db, rbbeat::bpm, rbbeat::zeker);
+          }
